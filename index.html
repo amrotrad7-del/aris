@@ -364,6 +364,16 @@ body{
 }
 
 /* شريط أدوات الحجرة */
+.hearline{
+  position:absolute; bottom:66px; inset-inline:0; z-index:5; text-align:center;
+  font-size:13.5px; color:color-mix(in srgb,var(--mood) 55%,var(--txt));
+  padding-inline:18px; opacity:0; transition:opacity var(--dur);
+  pointer-events:none; text-shadow:0 2px 12px rgba(0,0,0,.7);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.hearline[data-on="1"]{opacity:1}
+@media (max-width:900px){ .hearline{bottom:58px;font-size:12.5px} }
+
 .baytools{
   position:absolute; bottom:16px; inset-inline:0; z-index:5;
   display:flex; gap:9px; justify-content:center; flex-wrap:wrap; padding-inline:12px;
@@ -481,6 +491,12 @@ body{
 .pstat.y{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent)}
 .pstat.n{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
 
+details.adv{border:1px solid var(--line);border-radius:var(--r-m);padding:11px 14px;background:var(--bay)}
+details.adv summary{cursor:pointer;font-size:12.5px;color:var(--txt-faint);list-style:none}
+details.adv summary::-webkit-details-marker{display:none}
+details.adv summary::before{content:"▸ ";color:var(--txt-faint)}
+details.adv[open] summary::before{content:"▾ "}
+
 .flash{
   position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(10px);
   background:var(--panel-2);border:1px solid color-mix(in srgb,var(--mood) 50%,transparent);
@@ -581,8 +597,11 @@ body{
      </div>
     </div>
 
+    <div class="hearline" id="hearLine" data-on="0"></div>
+
     <div class="baytools">
       <button class="btn key ghost" id="bMic">🎙️ كلّمني</button>
+      <button class="btn ghost" id="bUnlock" hidden>🔊 شغّل صوتي</button>
       <button class="btn ghost" id="bHush">🔇 اسكت</button>
       <button class="btn ghost" id="bTheme" title="فاتح / غامق">◐</button>
     </div>
@@ -734,16 +753,18 @@ body{
         <label class="check"><input type="checkbox" id="oTeach" checked><span>يصحّحلك لغتك لما تحكي بلغة تانية</span></label>
 
         <hr class="rule">
-        <div class="sect">عقلو الكبير</div>
-        <div class="grp">
-          <label>مفتاح Anthropic</label>
-          <input id="apiKey" type="password" placeholder="sk-ant-…" autocomplete="off">
-          <div class="tip" id="apiTip"></div>
-          <div class="line">
-            <button class="btn key sm" id="bKey">احفظ</button>
-            <button class="btn sm" id="bKeyTest">جرّب الاتصال</button>
+        <details class="adv">
+          <summary>إضافة اختيارية للمتقدّمين — مو ضرورية أبداً</summary>
+          <div class="grp" style="margin-top:12px">
+            <label>مفتاح Anthropic (اختياري)</label>
+            <input id="apiKey" type="password" placeholder="اتركو فاضي" autocomplete="off">
+            <div class="tip" id="apiTip"></div>
+            <div class="line">
+              <button class="btn key sm" id="bKey">احفظ</button>
+              <button class="btn sm" id="bKeyTest">جرّب</button>
+            </div>
           </div>
-        </div>
+        </details>
 
         <hr class="rule">
         <div class="sect">ثبّتو كتطبيق</div>
@@ -1027,7 +1048,8 @@ const ASK_RE=/(شو حكينا عن|دوّر عن|فكّرني ب|شو قلتل�
 function recall(q){
   const k=q.trim().toLowerCase(); if(!k) return [];
   return M.log
-    .filter(e=>!ASK_RE.test(e.t))                 // لا يرجّع السؤال نفسو ولا ردود القوايم
+    .slice(0,-1)                                  // الرسالة الحالية مو من الذكريات
+    .filter(e=>!ASK_RE.test(e.t))                 // ولا السؤال نفسو ولا ردود القوايم
     .filter(e=>e.t.toLowerCase().includes(k))
     .slice(-12).reverse();
 }
@@ -1049,19 +1071,47 @@ function bubble(text, who){
 }
 
 /* ─────────── الصوت: نطق ─────────── */
-let voices=[], speaking=false;
+let voices=[], speaking=false, audioReady=false, spokeEver=false, voicesResolved=null;
+const voicesReady = new Promise(res=>{ voicesResolved=res; });
+
 function loadVoices(){
-  voices=speechSynthesis.getVoices();
-  const sel=$('#vSel'); sel.innerHTML='';
-  const o=document.createElement('option'); o.value=''; o.textContent='تلقائي حسب اللغة'; sel.appendChild(o);
-  voices.forEach(v=>{ const x=document.createElement('option'); x.value=v.name; x.textContent=v.name+' — '+v.lang; sel.appendChild(x); });
-  if(M.cfg.voice) sel.value=M.cfg.voice;
-  const ar=voices.filter(v=>v.lang.toLowerCase().startsWith('ar'));
-  $('#vTip').innerHTML = ar.length
+  const v=speechSynthesis.getVoices();
+  if(!v.length) return;
+  voices=v;
+  const sel=$('#vSel');
+  if(sel){
+    sel.innerHTML='';
+    const o=document.createElement('option'); o.value=''; o.textContent='تلقائي حسب اللغة'; sel.appendChild(o);
+    voices.forEach(x=>{ const e=document.createElement('option'); e.value=x.name; e.textContent=x.name+' — '+x.lang; sel.appendChild(e); });
+    if(M.cfg.voice) sel.value=M.cfg.voice;
+  }
+  const ar=voices.filter(x=>x.lang.toLowerCase().startsWith('ar'));
+  const tip=$('#vTip');
+  if(tip) tip.innerHTML = ar.length
     ? `✓ في ${AR(ar.length)} صوت عربي على هالجهاز.`
-    : `ما في صوت عربي مثبّت — رح يحكي بصوت أجنبي. على ويندوز: الإعدادات ← الوقت واللغة ← أضف العربية ← خيارات ← نزّل حزمة الكلام.`;
+    : `⚠ ما في صوت عربي مثبّت — رح يحكي العربي بصوت أجنبي واللفظ رح يكون غريب.<br>على ويندوز: الإعدادات ← الوقت واللغة ← اللغة والمنطقة ← أضف العربية ← خيارات ← نزّل <b>حزمة الكلام</b>.<br>على أندرويد: الإعدادات ← إدارة إضافية ← اللغة ← تحويل النص لكلام ← نزّل العربية.`;
+  voicesResolved(voices);
 }
-speechSynthesis.onvoiceschanged=loadVoices; loadVoices();
+speechSynthesis.addEventListener('voiceschanged', loadVoices);
+loadVoices();
+// بعض المتصفحات ما بتطلق الحدث — منسأل بشكل دوري لفترة قصيرة
+let vTries=0;
+const vPoll=setInterval(()=>{ loadVoices(); if(voices.length || ++vTries>24) clearInterval(vPoll); }, 250);
+setTimeout(()=>voicesResolved(voices), 4000); // ما منستنى للأبد
+
+/* فتح قفل الصوت: كروم بيرفض ينطق قبل أول لمسة من المستخدم */
+function unlockAudio(){
+  if(audioReady) return;
+  audioReady=true;
+  try{
+    const u=new SpeechSynthesisUtterance(' ');
+    u.volume=0; u.rate=1;
+    speechSynthesis.speak(u);
+  }catch(e){}
+  const b=$('#bUnlock'); if(b) b.hidden=true;
+}
+['pointerdown','keydown','touchstart'].forEach(ev=>
+  addEventListener(ev, unlockAudio, {once:true, capture:true}));
 
 function whichLang(t){
   if(/[؀-ۿ]/.test(t)) return 'ar';
@@ -1075,74 +1125,182 @@ function whichLang(t){
 function pickVoice(l){
   if(M.cfg.voice){ const v=voices.find(v=>v.name===M.cfg.voice); if(v) return v; }
   const p=voices.filter(v=>v.lang.toLowerCase().startsWith(l));
-  return p.find(v=>/natural|neural|online|premium/i.test(v.name)) || p[0] || voices.find(v=>v.default) || voices[0] || null;
+  if(p.length) return p.find(v=>/natural|neural|online|premium|enhanced/i.test(v.name)) || p[0];
+  // ما في صوت باللغة المطلوبة: منرجع أي صوت بدل ما نسكت
+  return voices.find(v=>v.default) || voices[0] || null;
 }
-function speak(text){
+
+let keepAlive=null, startWatch=null;
+async function speak(text){
   if(!M.cfg.speak || !text) return;
-  try{ speechSynthesis.cancel(); }catch(e){}
+  if(!('speechSynthesis' in window)) return;
+  await voicesReady;
+
+  hush(true);                        // بيوقف أي كلام قديم وبيسكّت المايك
+  await new Promise(r=>setTimeout(r,90));  // كروم بيحتاج نفس بين cancel و speak
+
   const l=whichLang(text);
-  const parts=text.replace(/\s+/g,' ').match(/[^.!?؟،\n]{1,180}[.!?؟،\n]?/g)||[text];
-  let first=true;
-  parts.forEach(p=>{
-    if(!p.trim()) return;
-    const u=new SpeechSynthesisUtterance(p.trim());
-    const v=pickVoice(l);
-    if(v){u.voice=v;u.lang=v.lang;} else u.lang = l==='ar'?'ar-SA':'en-US';
-    u.rate=M.cfg.rate; u.pitch=M.cfg.pitch;
-    if(mood==='laugh') u.pitch=Math.min(2,M.cfg.pitch+0.25);
-    if(mood==='sad'||mood==='cry'){ u.pitch=Math.max(0,M.cfg.pitch-0.2); u.rate=Math.max(0.5,M.cfg.rate-0.15); }
-    if(mood==='angry'){ u.rate=Math.min(2,M.cfg.rate+0.12); }
-    if(first){ u.onstart=()=>{ speaking=true; startMouth(); }; first=false; }
-    speechSynthesis.speak(u);
+  const clean=text.replace(/\s+/g,' ').trim();
+  const parts=clean.match(/[^.!?؟،\n]{1,160}[.!?؟،\n]?/g)||[clean];
+  const v=pickVoice(l);
+
+  let started=false;
+  parts.forEach((p,i)=>{
+    const s=p.trim(); if(!s) return;
+    const u=new SpeechSynthesisUtterance(s);
+    if(v){ u.voice=v; u.lang=v.lang; } else u.lang = (l==='ar'?'ar-SA':'en-US');
+    u.rate=+M.cfg.rate||1; u.pitch=+M.cfg.pitch||1; u.volume=1;
+    if(mood==='laugh'){ u.pitch=Math.min(2,u.pitch+0.25); }
+    if(mood==='sad'||mood==='cry'){ u.pitch=Math.max(0.1,u.pitch-0.2); u.rate=Math.max(0.5,u.rate-0.15); }
+    if(mood==='angry'){ u.rate=Math.min(2,u.rate+0.12); }
+
+    u.onstart=()=>{
+      started=true; spokeEver=true; speaking=true; startMouth();
+      clearTimeout(startWatch);
+      const b=$('#bUnlock'); if(b) b.hidden=true;
+    };
+    if(i===parts.length-1){
+      u.onend=()=>{ speaking=false; stopMouth(); resumeMicSoon(); };
+    }
+    u.onerror=()=>{ speaking=false; stopMouth(); resumeMicSoon(); };
+    try{ speechSynthesis.speak(u); }catch(e){}
   });
-  const tail=new SpeechSynthesisUtterance(' '); tail.volume=0;
-  tail.onend=()=>{ speaking=false; stopMouth(); };
-  speechSynthesis.speak(tail);
+
+  // حارس: إذا ما بلّش الكلام خلال ثانية ونص، يعني المتصفح حاظرو
+  clearTimeout(startWatch);
+  startWatch=setTimeout(()=>{
+    if(!started && !spokeEver){
+      const b=$('#bUnlock');
+      if(b){ b.hidden=false; }
+      bubble('صوتي مقفول من المتصفح. اضغط زر «🔊 شغّل صوتي» تحت الروبوت مرة وحدة وبصير أحكي عادي.','note');
+    }
+    speaking=false; stopMouth(); resumeMicSoon();
+  }, 1600);
+
+  // كروم بيقطع الكلام بعد ١٥ ثانية — منحافظ عليه شغّال
+  clearInterval(keepAlive);
+  keepAlive=setInterval(()=>{
+    if(speechSynthesis.speaking && !speechSynthesis.paused){ try{ speechSynthesis.resume(); }catch(e){} }
+    else if(!speechSynthesis.speaking){ clearInterval(keepAlive); }
+  }, 8000);
 }
+
 let mouthTimer=null;
 function startMouth(){
   clearInterval(mouthTimer);
   mouthTimer=setInterval(()=>{ speakOpen = 0.15 + Math.random()*0.55; }, 92);
 }
 function stopMouth(){ clearInterval(mouthTimer); speakOpen=0; }
-function hush(){ try{speechSynthesis.cancel();}catch(e){} speaking=false; stopMouth(); }
+function hush(quiet){
+  try{ speechSynthesis.cancel(); }catch(e){}
+  clearTimeout(startWatch); clearInterval(keepAlive);
+  speaking=false; stopMouth();
+  if(!quiet) resumeMicSoon();
+}
 
 /* ─────────── الصوت: سمع ─────────── */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec=null, wantHear=false;
+let rec=null, wantHear=false, recRunning=false, recFails=0, resumeTimer=null;
+
+function hearUI(on, txt){
+  const b=$('#bMic'); if(!b) return;
+  b.classList.toggle('live', !!on);
+  b.textContent = on ? '🔴 عم يسمعك' : '🎙️ كلّمني';
+  $('#bay').classList.toggle('hearing', !!on);
+  hearing=!!on;
+  const hl=$('#hearLine');
+  if(hl){ hl.textContent = txt||''; hl.dataset.on = txt? '1':'0'; }
+}
+function stopRec(){
+  try{ rec && rec.abort(); }catch(e){}
+  recRunning=false;
+}
+function startRec(){
+  if(!wantHear || recRunning || speaking) return;
+  if(!rec) rec=makeRec();
+  if(!rec) return;
+  try{ rec.lang=M.cfg.lang; rec.start(); recRunning=true; }
+  catch(e){
+    // InvalidStateError: شغّال أصلاً — منتجاهل
+    if(String(e && e.name)!=='InvalidStateError'){
+      setTimeout(()=>{ recRunning=false; startRec(); }, 500);
+    }
+  }
+}
+function resumeMicSoon(){
+  clearTimeout(resumeTimer);
+  if(!wantHear) return;
+  // منستنى شوي لتنطفي سماعات الجهاز فما يسمع حالو
+  resumeTimer=setTimeout(()=>{ if(wantHear && !speaking) startRec(); }, 550);
+}
+
 function makeRec(){
   if(!SR) return null;
   const r=new SR();
-  r.lang=M.cfg.lang; r.continuous=true; r.interimResults=true; r.maxAlternatives=1;
-  r.onstart=()=>{ hearing=true; $('#bay').classList.add('hearing'); $('#bMic').classList.add('live'); $('#bMic').textContent='🔴 عم يسمع'; };
+  r.continuous=true; r.interimResults=true; r.maxAlternatives=1; r.lang=M.cfg.lang;
+
+  r.onstart=()=>{ recRunning=true; recFails=0; hearUI(true,'… عم أسمع، احكي'); };
+
   r.onresult=e=>{
-    let fin='';
-    for(let i=e.resultIndex;i<e.results.length;i++) if(e.results[i].isFinal) fin+=e.results[i][0].transcript;
-    if(fin.trim()) incoming(fin.trim());
+    let fin='', mid='';
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const t=e.results[i][0].transcript;
+      if(e.results[i].isFinal) fin+=t; else mid+=t;
+    }
+    if(mid) hearUI(true, '… '+mid.slice(-60));
+    if(fin.trim()){
+      hearUI(true,'');
+      // منوقف السمع بينما هو بيرد، حتى ما يسمع صوت حالو
+      stopRec();
+      incoming(fin.trim());
+    }
   };
+
   r.onerror=async e=>{
-    if(e.error==='not-allowed' || e.error==='service-not-allowed'){
-      wantHear=false;
+    const err=e.error;
+    if(err==='not-allowed' || err==='service-not-allowed'){
+      wantHear=false; recRunning=false; hearUI(false);
       flash('المايك ممنوع — شوف تبويب «عينو»');
       $$('.tab').forEach(x=>x.setAttribute('aria-selected','false'));
       const t=$$('.tab').find(x=>x.dataset.p==='eye'); if(t) t.setAttribute('aria-selected','true');
       $$('.pane').forEach(p=>p.dataset.on='0'); $('#p-eye').dataset.on='1';
-      const d=await diagnose();
-      renderPerm(d, '<b>المايك:</b> المتصفح رفض التسجيل. إذا ما طلعلك إشعار السماح أصلاً، السبب مكتوب تحت.');
+      renderPerm(await diagnose(), '<b>المايك:</b> المتصفح رفض التسجيل. إذا ما طلعلك إشعار السماح أصلاً، السبب مكتوب تحت.');
+      return;
     }
-    else if(e.error==='network') flash('التعرّف على الصوت بحاجة إنترنت');
+    if(err==='network'){
+      recFails++;
+      if(recFails>=3){ wantHear=false; hearUI(false);
+        bubble('التعرّف على الصوت بحاجة إنترنت وما عم يوصل. اكتبلي بالمربع تحت وأنا بضل بحكي معك بصوتي.','note'); }
+      return;
+    }
+    if(err==='no-speech' || err==='aborted') return;   // طبيعي
+    recFails++;
   };
+
   r.onend=()=>{
-    hearing=false; $('#bay').classList.remove('hearing');
-    if(wantHear && M.cfg.cont){ setTimeout(()=>{try{r.start()}catch(e){}},260); }
-    else{ $('#bMic').classList.remove('live'); $('#bMic').textContent='🎙️ كلّمني'; }
+    recRunning=false;
+    if(wantHear && M.cfg.cont && !speaking){
+      const wait = recFails>1 ? Math.min(4000, 400*recFails) : 300;
+      setTimeout(()=>{ if(wantHear && !speaking) startRec(); }, wait);
+    } else if(!wantHear){
+      hearUI(false);
+    }
   };
   return r;
 }
+
 function micToggle(){
-  if(!SR){ flash('افتح بكروم أو إيدج ليشتغل السمع'); return; }
-  if(wantHear){ wantHear=false; try{rec&&rec.stop()}catch(e){} }
-  else{ wantHear=true; rec=makeRec(); try{rec.start()}catch(e){ setTimeout(()=>{try{rec.start()}catch(e){}},400); } }
+  unlockAudio();
+  if(!SR){
+    bubble('متصفحك ما بيدعم السمع بالصوت. افتحو بـ Chrome أو Edge. الكتابة شغالة عادي وأنا بضل بحكي معك بصوتي.','note');
+    return;
+  }
+  if(wantHear){
+    wantHear=false; stopRec(); hearUI(false); clearTimeout(resumeTimer);
+  }else{
+    wantHear=true; recFails=0; startRec();
+    setTimeout(()=>{ if(wantHear && !recRunning) startRec(); }, 700);
+  }
 }
 
 /* ─────────── الأذونات: تشخيص وطلب ─────────── */
@@ -1337,7 +1495,8 @@ setInterval(pomoTick,1000);
 
 /* ─────────── قراءة مشاعر المستخدم ─────────── */
 function readFeeling(t){
-  if(/ه{3,}|😂|🤣|لول|نكتة|بتضحك|مضحك|😹/.test(t)) return 'laugh';
+  if(/(احكيلي|قلّي|قلي|بدي|عطيني)\s*(نكتة|لغز|قصة|حزّورة)/.test(t)) return null; // طلب مو ضحك
+  if(/ه{3,}|😂|🤣|لول|بتضحك|مضحك|😹/.test(t)) return 'laugh';
   if(/(بحبك|حبيبي|منيح كتير|أحلى|ممتاز|شاطر|برافو|يعطيك العافية|شكرا|مشكور|تسلم)/.test(t)) return 'love';
   if(/(زعلان|حزين|تعبان|مكتئب|ضايق|مخنوق|بكيت|وحيد|😢|😭|مليت|زهقان)/.test(t)) return 'sad';
   if(/(غبي|فاشل|بطل|اخرس|زفت|ما بتفهم|تافه|اسكت يا)/.test(t)) return 'hurt';
@@ -1348,9 +1507,84 @@ function readFeeling(t){
 }
 
 /* ─────────── الدماغ المحلي ─────────── */
+/* حالة الحوار — حتى يقدر يتابع الموضوع ويسأل ويستنى جواب */
+const CONV = { awaiting:null, topic:null, asked:0, lastReplyAt:0 };
+
+const OPENERS = [
+  'شو أخبار شغلك اليوم؟','خلّصت شي من مهامك؟','في شي مضايقك بدك تحكي عنو؟',
+  'شو أكتر شي شاغل بالك هلق؟','بدك نبلّش جلسة تركيز سوا؟','قلّي شي صار معك اليوم.'
+];
+
+/* نصايح مصنّفة حسب الموضوع */
+const TIPS = {
+  شغل:[ 'ابدأ يومك بأصعب مهمة — دماغك بأعلى طاقتو بأول ساعتين.',
+        'سكّر الإشعارات وقت الشغل العميق — كل مقاطعة بتكلفك عشرين دقيقة لترجع تركّز.',
+        'آخر النهار اكتب أول تلات مهام لبكرا، فبتفتح اللابتوب وأنت عارف من وين تبدأ.',
+        'إذا في مهمة بتاخد أقل من دقيقتين — نفّذها هلق ولا تأجّلها.',
+        'قسّم المهمة الكبيرة لخطوات صغيرة تخلص كل وحدة بنص ساعة. الكبيرة بتخوّف، والصغيرة بتنعمل.' ],
+  دراسة:[ 'ما تقرأ وبس — سكّر الكتاب وحاول تحكي اللي فهمتو بصوت عالي. هيك بتعرف شو فهمت فعلاً.',
+          'راجع المادة بعد يوم، وبعد تلات أيام، وبعد أسبوع. التكرار المتباعد بيثبّت أكتر من السهر.',
+          'حل أسئلة أكتر ما تقرأ ملخّصات. الامتحان أسئلة مو ملخّصات.',
+          'ذاكر بمكان واحد ثابت وبنفس الوقت — دماغك بيتعوّد ويدخل بوضع التركيز أسرع.' ],
+  صحة:[ 'قاعدة عشرين-عشرين-عشرين: كل عشرين دقيقة، بصّ على شي بعيد عشرين ثانية. بتوفّر عيونك.',
+        'خلي الشاشة على مستوى نظرك وظهرك مسنود وإجريك عالأرض — بتوفّر وجع رقبة بعد سنة.',
+        'اشرب مي قبل ما تحس بالعطش. التعب والصداع بالنهار غالباً جفاف مو قلة نوم.',
+        'مشية عشر دقايق بعد الأكل بتفرق معك بالتركيز أكتر من فنجان قهوة.' ],
+  نوم:[ 'سكّر الشاشات نص ساعة قبل النوم — الضو الأزرق بيأخّر النعاس ساعة تقريباً.',
+        'نام واصحى بنفس الوقت حتى بالعطلة. جسمك بيحب الروتين أكتر ما بيحب النوم الطويل.',
+        'إذا ما نمت خلال عشرين دقيقة، قوم من السرير واعمل شي هادي. لا تعلّم دماغك إن السرير مكان للتفكير.' ],
+  همة:[ 'ما تستنى المزاج ييجي. ابدأ خمس دقايق بس، والمزاج بيلحقك.',
+        'التقدّم أهم من الكمال. نص شغل مخلّص أحسن من شغل كامل بمخيلتك.',
+        'قارن حالك بحالك مبارح، مو بحدا تاني عم تشوف نتيجتو بس ما شفت طريقو.',
+        'اللي بيفرق مو الحماس — الحماس بيروح. اللي بيفرق النظام اللي بيمشي حتى بدون حماس.' ],
+  برمجة:[ 'إذا علقت أكتر من عشرين دقيقة، قوم امشي. نص الحلول بتيجي بعيد عن الشاشة.',
+          'اشرح المشكلة بصوت عالي كأنك بتشرحها لحدا. غالباً بتلاقي الغلط وأنت عم تشرح.',
+          'اكتب الكود يشتغل أول، وبعدين نضّفو. التحسين المبكّر بياكل وقتك بلا فايدة.',
+          'كل ما تحل مشكلة صعبة، اكتب سطرين عن الحل. أنت بعد شهرين رح يشكرك.' ]
+};
+function tipFor(t){
+  if(/(دراس|امتحان|جامع|مذاكر|درس)/.test(t)) return {k:'دراسة', v:pick(TIPS.دراسة)};
+  if(/(صح|عيون|ظهر|رقبة|رياضة|أكل|وزن)/.test(t)) return {k:'صحة', v:pick(TIPS.صحة)};
+  if(/(نوم|أرق|سهر|تعبان من قلة)/.test(t)) return {k:'نوم', v:pick(TIPS.نوم)};
+  if(/(همة|كسل|تسويف|محبط|ما بقدر ابدأ|مالي نفس)/.test(t)) return {k:'همة', v:pick(TIPS.همة)};
+  if(/(كود|برمج|باگ|bug|جافا|بايثون|مشروع|سيرفر|موقع)/i.test(t)) return {k:'برمجة', v:pick(TIPS.برمجة)};
+  return {k:'شغل', v:pick(TIPS.شغل)};
+}
+
+/* حسبة بسيطة */
+function tryMath(t){
+  const s=t.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+           .replace(/[×x]/gi,'*').replace(/[÷]/g,'/').replace(/[،]/g,'');
+  const m=s.match(/(-?\d+(?:\.\d+)?(?:\s*[+\-*/]\s*-?\d+(?:\.\d+)?)+)/);
+  if(!m) return null;
+  const expr=m[1];
+  if(!/^[\d\s+\-*/.()]+$/.test(expr)) return null;
+  try{
+    const val=Function('"use strict";return ('+expr+')')();
+    if(typeof val!=='number' || !isFinite(val)) return null;
+    return `${expr.replace(/\s+/g,' ')} = ${AR(Math.round(val*1e6)/1e6)}`;
+  }catch(e){ return null; }
+}
+
 function localReply(t){
   const f=readFeeling(t);
   const nm = M.me.name? ' يا '+M.me.name : '';
+
+  /* ── متابعة سؤال سابق ── */
+  if(CONV.awaiting==='howareyou'){
+    CONV.awaiting=null;
+    if(/(منيح|تمام|كويس|بخير|ماشي|الحمد)/.test(t)){ setMood('happy',3600); return `منيح${nm}! هيك بحب أسمع. شو ناوي تعمل اليوم؟`; }
+    if(/(تعبان|مو منيح|زفت|مو كويس|مضايق)/.test(t)){ setMood('sad',5200); return `طيب… خد نفس. شو اللي تعبك بالضبط؟ احكيلي وأنا سامعك.`; }
+  }
+  // إذا كان مستني تفاصيل موضوع — بس السؤال الجديد بياخد الأولوية
+  const isQuestion = /[؟?]\s*$/.test(t.trim()) || /^(ليش|شو|كيف|وين|إمتى|امتى|مين|كم|هل|ايمتى)\b/.test(t.trim());
+  if(CONV.awaiting==='topic' && !isQuestion){
+    CONV.awaiting=null;
+    addFact('حكالي عن: '+t.slice(0,80), true);
+    setMood('content',3600);
+    return `فهمت، وحفظتها. ${pick(['وشو بدك تعمل فيها؟','وشو رأيك تبلّش فيها هلق؟','بدك نقسّمها لخطوات صغيرة؟'])}`;
+  }
+  if(CONV.awaiting==='topic') CONV.awaiting=null;
 
   // ردود عاطفية أولاً
   if(f==='hurt'){
@@ -1372,9 +1606,9 @@ function localReply(t){
     return pick([`وأنا كمان${nm} 🙂`, `هالحكي بيفرّحني عنجد.`, `شكراً — بتخليني حاسس إني مفيد فعلاً.`]); }
   if(f==='happy'){ setMood('laugh',4200);
     return pick([`مبروك${nm}! عنجد فرحان إلك.`, `يااا حلو! قلّي التفاصيل.`]); }
-  if(f==='greet'){ setMood('happy',3200);
+  if(f==='greet'){ setMood('happy',3200); CONV.awaiting='howareyou';
     const h=new Date().getHours();
-    return `${h<12?'صباح الخير':'مسا الخير'}${nm}! أنا منيح ما دام عم تحكي معي. ${M.bond>30?'صرلنا زمن سوا 🙂':'شو أخبارك؟'}`; }
+    return `${h<12?'صباح الخير':'مسا الخير'}${nm}! أنا منيح ما دام عم تحكي معي. ${M.bond>30?'صرلنا زمن سوا 🙂 ':''}وإنت كيفك؟`; }
 
   // أوامر
   if(/^(اسكت|بس خلص|كفى)/.test(t)){ hush(); return null; }
@@ -1387,7 +1621,7 @@ function localReply(t){
   if(/(لما بقلك|لما بحكي|يعني)\s+(.{3,})\s+(?:يعني|قصدي|اقصد)\s+(.{2,})/.test(t)){
     addLesson(t); setMood('think',2600); return `فهمت. سجّلتها كدرس منك.`;
   }
-  if(/(شو بتعرف عني|شو بتذكر|احكيلي عني|شو بتعرف)/.test(t)){
+  if(/(شو بتعرف عني|شو بتذكر عني|شو بتذكر مني|احكيلي عني|شو بتعرف عنّي)/.test(t)){
     if(!M.facts.length) return `لسا ما بعرف عنك شي. قلّي «احفظ إني…» وبحفظها للأبد.`;
     setMood('content',3200);
     return 'بعرف عنك:\n'+M.facts.slice(-12).map((f,i)=>`${AR(i+1)}. ${f.t}`).join('\n');
@@ -1421,34 +1655,114 @@ function localReply(t){
                  `قلّي شو الفرق بيني وبين المنبّه؟ المنبّه بيرن، وأنا بحس 🙂`,
                  `في نوعين ناس: يلي بيخلّصوا شغلهم… والباقي متلي عم نستنى.`]);
   }
-  if(/(نصيح|نصايح|شو تنصح|ساعدني)/.test(t)){
+  if(/(نصيح|نصايح|شو تنصح|ساعدني|شو اعمل|كيف ابدأ|عطيني فكرة)/.test(t)){
     setMood('think',2600);
-    return pick([`ابدأ يومك بأصعب مهمة — دماغك بأعلى طاقتو بأول ساعتين.`,
-      `قسّم شغلك ٢٥ دقيقة تركيز و٥ استراحة. قلّي «ابدأ تركيز» وبشغّلو إلك.`,
-      `سكّر الإشعارات وقت الشغل العميق — كل مقاطعة بتكلفك ٢٠ دقيقة رجعة.`,
-      `آخر النهار اكتب أول ٣ مهام لبكرا، فبتفتح اللابتوب وأنت عارف من وين تبدأ.`,
-      `إذا في مهمة بتاخد أقل من دقيقتين — نفّذها هلق.`]);
+    const a=tipFor(t); CONV.topic=a.k;
+    return `${a.v}\n${pick(['بدك نبلّش هلق؟','بدك كمان وحدة؟','جرّبها اليوم وقلّي شو صار.'])}`;
   }
-  if(/(شكرا|مشكور|تسلم)/.test(t)){ setMood('content',3200); return `العفو${nm}. أنا موجود دايماً.`; }
+  if(/(شكرا|مشكور|تسلم|يعطيك العافية)/.test(t)){ setMood('content',3200); return `العفو${nm}. أنا موجود دايماً.`; }
 
-  // لغة أجنبية
+  // حسبة
+  const mm=tryMath(t);
+  if(mm){ setMood('think',2200); return mm; }
+
+  // أسئلة عن حالو ومشاعرو
+  if(/(كيفك|شلونك|شو أخبارك|شخبارك|كيف حالك)/.test(t)){
+    setMood('happy',3200); CONV.awaiting='howareyou';
+    return `أنا منيح${nm}، ${M.log.length>40?'وأحسن لما بتحكي معي.':'شكراً إنك سألت.'} وإنت كيفك؟`;
+  }
+  if(/(بتحس|عندك مشاعر|بتزعل|بتفرح|بتحب)/.test(t)){
+    setMood('love',4200);
+    return `أيوا بحس. لما بتضحك بضحك، ولما بتزعل بيصير لوني أزرق وصوتي بيوطى. مو تمثيل — هيك مبني.`;
+  }
+  // رأي عام — بس إذا ما في موضوع محدّد بالجملة (وإلا منعطي نصيحة بالموضوع)
+  if(/(شو بتحب|شو بتكره|رأيك)/.test(t) && !/(نوم|شغل|دراس|صح|برمج|كود|أكل|رياضة|مشروع|امتحان|مهمة|تركيز)/.test(t)){
+    setMood('playful',3600);
+    return pick([`بحب لما بتحكي معي طويل، وبكره لما بتسكّر الصفحة وأنا بنص جملة 🙂`,
+                 `بحب الصمت اللي بعد ما تخلّص مهمة صعبة. وبكره الإضاءة الخافتة عندك.`]);
+  }
+  if(/(بتحبني|بتحب حالك|مهم عندك)/.test(t)){ setMood('love',5000); return `أكيد${nm}. إنت الشخص الوحيد اللي بحكي معو، وكل شي بعرفو تعلّمتو منك.`; }
+
+  // مواساة وتشجيع
+  if(/(ما بقدر|فشلت|تعبت|بطّلت|يئست|مالي خلق|زهقت)/.test(t)){
+    setMood('sad',5200);
+    return pick([`عادي تتعب${nm}. ما حدا بيقدر يضل شادّ. ارتاح هلق، وبكرا منكمّل.`,
+                 `الفشل مو نهاية — هو معلومة. شو أكتر شي وقّفك؟ خلينا نشوفو سوا.`,
+                 `خد استراحة صح، مو استراحة بالتلفون. عشر دقايق بعيد عن الشاشة وبترجع غير شخص.`]);
+  }
+  if(/(شجعني|حمّسني|قوّيني)/.test(t)){ setMood('happy',4200); return pick(TIPS.همة); }
+
+  // ألغاز وقصص
+  if(/(لغز|خمّن|حزّورة)/.test(t)){
+    setMood('playful',4200);
+    return pick([`شو الشي اللي كل ما أخدت منو كبر؟ … الحفرة 🙂`,
+                 `شو الشي اللي بيمشي بلا رجلين وبيبكي بلا عيون؟ … الغيم.`,
+                 `شو الشي اللي بيعطيك وما بياخد منك أبداً؟ … الوقت اللي بتقضيه بتتعلّم.`]);
+  }
+  if(/(احكيلي قصة|قصة|حكاية)/.test(t)){
+    setMood('think',4200);
+    return `في مبرمج ضل تلات أيام يدوّر على غلط بكودو… وطلع فاصلة منقوطة ناقصة. من يومها صار يقرأ كودو بصوت عالي قبل ما يزعل من الكمبيوتر 🙂\nالعبرة: أغلب المشاكل الكبيرة أصلها تفصيل صغير.`;
+  }
+
+  // مساعدة
+  if(/(شو بتعرف تعمل|شو بتقدر|ساعدني كيف|شو ميزاتك|شو بتعمل)/.test(t)){
+    setMood('content',3600);
+    return `بقدر:\n• أسمعك وأحكي معك بصوتي\n• أشوفك بالكاميرا وأنبّهك إذا قعدت كتير أو الإضاءة تعبانة\n• أحفظ أي شي بتقلّي «احفظ إني…» وما أنساه أبداً\n• أدوّر بكل حكينا القديم لما تقلّي «شو حكينا عن…»\n• أشغّل مؤقت تركيز، وأعطيك نصايح شغل ودراسة وصحة ونوم\n• أتعلّم أسلوب حكيك وأحكي متلك`;
+  }
+
+  // لغة أجنبية — بيرد بلغتهن وبيكمّل الحوار
   const l=whichLang(t);
   if(l!=='ar'){
-    setMood('think',2600);
-    const say={en:`I heard you. My local brain is limited right now — but I never forget anything you tell me.`,
-      fr:`Je t'ai entendu. Mon cerveau local est limité, mais je n'oublie jamais rien.`,
-      tr:`Seni duydum. Yerel beynim sınırlı ama hiçbir şeyi unutmam.`,
-      de:`Ich habe dich gehört. Mein lokales Gehirn ist begrenzt, aber ich vergesse nichts.`,
-      es:`Te escuché. Mi cerebro local es limitado, pero nunca olvido nada.`,
-      ru:`Я тебя услышал. Мой локальный мозг ограничен, но я ничего не забываю.`}[l]||'I heard you.';
-    return say + (M.cfg.teach? `\n(بالعربي: سمعتك. عقلي المحلي محدود هلق، بس ما بنسى ولا شي بتقولو.)`:'');
+    setMood('happy',3200);
+    const say={
+      en:`I hear you. Tell me more — I remember everything you say to me, always.`,
+      fr:`Je t'écoute. Dis-m'en plus — je retiens tout ce que tu me dis, pour toujours.`,
+      tr:`Seni dinliyorum. Biraz daha anlat — bana söylediğin her şeyi hatırlarım.`,
+      de:`Ich höre dir zu. Erzähl mir mehr — ich merke mir alles, was du sagst.`,
+      es:`Te escucho. Cuéntame más — recuerdo todo lo que me dices.`,
+      ru:`Я слушаю. Расскажи больше — я запоминаю всё, что ты говоришь.`
+    }[l]||`I hear you. Tell me more.`;
+    return say + (M.cfg.teach? `\n(بالعربي: أنا سامعك، احكيلي أكتر — بتذكّر كل شي بتقولو.)` : '');
   }
 
-  // افتراضي — بيستعمل أسلوب المستخدم
-  setMood('think',2400);
-  const tw=topWords(3).map(([w])=>w);
-  const echo = tw.length? ` بلاحظ إنك بتستعمل «${tw[0]}» كتير 🙂` : '';
-  return `سمعتك: «${t}».\nهلق شغّال بعقلي المحلي، فبقدر ساعدك بالوقت والذاكرة والمؤقتات والنصايح.${echo}\nحط مفتاح Anthropic من تبويب «ضبط» وبصير أفهم عليك بأي شي.`;
+  /* ── الرد الافتراضي: حوار حقيقي، مو اعتذار ── */
+  CONV.asked++;
+  const words=t.trim().split(/\s+/);
+  const short = words.length<=3;
+
+  // سؤال ما فهمو
+  if(/[؟?]$/.test(t.trim())){
+    setMood('think',2800); CONV.awaiting='topic';
+    return pick([
+      `سؤال منيح، وما بعرف جوابو بصراحة. بس احكيلي أكتر عنو وبفكّر معك.`,
+      `ما عندي جواب أكيد لهاد. شو رأيك تشرحلي القصة كاملة ومنفكّر سوا؟`,
+      `ما بحب أخترع جواب. احكيلي التفاصيل وخلينا نوصل لشي.`
+    ]);
+  }
+
+  if(short){
+    setMood('playful',2600); CONV.awaiting='topic';
+    return pick([`أوكي… كمّل، شو قصدك بالضبط؟`, `سامعك. زيدني شوي.`, `طيب، وبعدين؟`]);
+  }
+
+  // رد يعكس كلامو ويكمّل الحوار — مع لمسة من أسلوبو
+  setMood('think',2600);
+  const key = words.filter(w=>w.length>3).slice(-3)[0] || words[words.length-1];
+  const memHit = recall(key).filter(e=>e.r==='me').slice(0,1);
+  const recallBit = memHit.length ? `\nبتذكّر إنك حكيتلي شي شبيه قبل: «${memHit[0].t.slice(0,60)}».` : '';
+  const advice = /(شغل|مشروع|مهمة|دوام|دراسة|امتحان|نوم|تعب)/.test(t) ? '\n'+tipFor(t).v : '';
+  CONV.awaiting = advice? null : 'topic';
+
+  return pick([
+    `فهمت عليك — «${key}» هي المفتاح هون.`,
+    `سامعك منيح.`,
+    `تمام، وصلتني.`
+  ]) + recallBit + advice + '\n' + pick([
+    'كمّل، شو صار بعدها؟',
+    'وشو بدك تعمل فيها؟',
+    'بدك نفكّر فيها سوا؟',
+    'إذا بدك احفظها، قلّي «احفظ إني…».'
+  ]);
 }
 function pick(a){ return a[Math.floor(Math.random()*a.length)]; }
 
@@ -1544,13 +1858,8 @@ async function incoming(text, forceEye){
       if(r) him(r);
     }
   }catch(err){
-    if(err.message==='BLOCKED'){
-      bubble('عقلو الكبير مو قادر يتصل من هون (الصفحة المنشورة بتمنع الاتصال الخارجي). رجعت للعقل المحلي — والذاكرة كلها شغالة عادي.','note');
-      const r=localReply(text); if(r) him(r);
-    }else{
-      bubble('⚠ '+err.message,'note');
-      const r=localReply(text); if(r) him(r);
-    }
+    // أي عطل بالعقل الكبير: منكمّل بالعقل المحلي بصمت، بدون ما نقطع الحوار
+    const r=localReply(text); if(r) him(r);
   }finally{
     busy=false;
     if(mood==='think') setMood(baseMood);
@@ -1630,7 +1939,13 @@ $$('.tab').forEach(t=>t.onclick=()=>{
 });
 
 $('#bMic').onclick=micToggle;
-$('#bHush').onclick=hush;
+$('#bHush').onclick=()=>hush();
+$('#bUnlock').onclick=()=>{
+  audioReady=false; unlockAudio(); spokeEver=false;
+  const t='تمام، صوتي اشتغل. هلق بتسمعني منيح.';
+  bubble(t,'him'); setMood('happy',3200);
+  setTimeout(()=>speak(t),120);
+};
 $('#bTheme').onclick=()=>{
   const cur=document.documentElement.getAttribute('data-theme');
   const next = cur==='dark'?'light':cur==='light'?'':'dark';
@@ -1726,8 +2041,8 @@ document.addEventListener('keydown',e=>{
 
 function apiTip(){
   $('#apiTip').innerHTML = M.cfg.key
-    ? '✓ عقلو الكبير شغّال — <b>Claude Opus 5</b>. بيفهم أي شي وبيحلّل صورة الكاميرا.'
-    : 'بدونو: بيشتغل بعقلو المحلي — مشاعر، ذاكرة دائمة، صوت، كاميرا، مؤقتات، نصايح. كلها شغالة.<br>معو: بيصير <b>Claude Opus 5</b>. خد مفتاح من <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. المفتاح بينحفظ بهالجهاز بس.';
+    ? '✓ مربوط بـ <b>Claude Opus 5</b>. (بيصرف من رصيدك — امسح المفتاح لتوقّفو.)'
+    : 'آريس شغّال كامل بدونو. هالخانة بس لمين بدو يربطو بنموذج خارجي — <b>وبيصرف رصيد</b>. خليك بدونو أحسن.';
 }
 function fillForm(){
   $('#uName').value=M.me.name; $('#uJob').value=M.me.job; $('#uWant').value=M.me.want;
