@@ -602,6 +602,7 @@ details.adv[open] summary::before{content:"▾ "}
     <div class="baytools">
       <button class="btn key ghost" id="bMic">🎙️ كلّمني</button>
       <button class="btn ghost" id="bUnlock" hidden>🔊 شغّل صوتي</button>
+      <button class="btn ghost" id="bFix" title="يفحص حالو ويصلّح">🩺 افحص حالك</button>
       <button class="btn ghost" id="bHush">🔇 اسكت</button>
       <button class="btn ghost" id="bTheme" title="فاتح / غامق">◐</button>
     </div>
@@ -1130,21 +1131,40 @@ function pickVoice(l){
   return voices.find(v=>v.default) || voices[0] || null;
 }
 
-let keepAlive=null, startWatch=null;
+let keepAlive=null, startWatch=null, speakSeq=0;
 async function speak(text){
-  if(!M.cfg.speak || !text) return;
-  if(!('speechSynthesis' in window)) return;
+  if(!text) return;
+  if(!M.cfg.speak || !('speechSynthesis' in window)){ endOfTurn(); return; }
   await voicesReady;
 
-  hush(true);                        // بيوقف أي كلام قديم وبيسكّت المايك
+  const myTurn = ++speakSeq;
+  hush(true);                              // بيوقف أي كلام قديم بدون ما يفتح المايك
   await new Promise(r=>setTimeout(r,90));  // كروم بيحتاج نفس بين cancel و speak
+  if(myTurn!==speakSeq) return;            // إجا كلام أحدث، منلغي هاد
 
   const l=whichLang(text);
   const clean=text.replace(/\s+/g,' ').trim();
   const parts=clean.match(/[^.!?؟،\n]{1,160}[.!?؟،\n]?/g)||[clean];
   const v=pickVoice(l);
 
-  let started=false;
+  let started=false, finished=false;
+  const done=()=>{
+    if(finished) return; finished=true;
+    clearTimeout(startWatch); clearInterval(keepAlive);
+    speaking=false; stopMouth(); endOfTurn();
+  };
+
+  // الحارس بينزرع قبل ما نبلّش — حتى ما يصير سباق مع onstart
+  clearTimeout(startWatch);
+  startWatch=setTimeout(()=>{
+    if(started) return;                    // بلّش فعلاً، ما في مشكلة
+    if(!spokeEver){
+      const b=$('#bUnlock'); if(b) b.hidden=false;
+      bubble('صوتي مقفول من المتصفح. اضغط زر «🔊 شغّل صوتي» تحت الروبوت مرة وحدة وبصير أحكي عادي.','note');
+    }
+    done();
+  }, 2200);
+
   parts.forEach((p,i)=>{
     const s=p.trim(); if(!s) return;
     const u=new SpeechSynthesisUtterance(s);
@@ -1159,30 +1179,17 @@ async function speak(text){
       clearTimeout(startWatch);
       const b=$('#bUnlock'); if(b) b.hidden=true;
     };
-    if(i===parts.length-1){
-      u.onend=()=>{ speaking=false; stopMouth(); resumeMicSoon(); };
-    }
-    u.onerror=()=>{ speaking=false; stopMouth(); resumeMicSoon(); };
-    try{ speechSynthesis.speak(u); }catch(e){}
+    if(i===parts.length-1) u.onend=done;
+    u.onerror=()=>{ if(i===parts.length-1) done(); };
+    try{ speechSynthesis.speak(u); }catch(e){ done(); }
   });
-
-  // حارس: إذا ما بلّش الكلام خلال ثانية ونص، يعني المتصفح حاظرو
-  clearTimeout(startWatch);
-  startWatch=setTimeout(()=>{
-    if(!started && !spokeEver){
-      const b=$('#bUnlock');
-      if(b){ b.hidden=false; }
-      bubble('صوتي مقفول من المتصفح. اضغط زر «🔊 شغّل صوتي» تحت الروبوت مرة وحدة وبصير أحكي عادي.','note');
-    }
-    speaking=false; stopMouth(); resumeMicSoon();
-  }, 1600);
 
   // كروم بيقطع الكلام بعد ١٥ ثانية — منحافظ عليه شغّال
   clearInterval(keepAlive);
   keepAlive=setInterval(()=>{
-    if(speechSynthesis.speaking && !speechSynthesis.paused){ try{ speechSynthesis.resume(); }catch(e){} }
-    else if(!speechSynthesis.speaking){ clearInterval(keepAlive); }
-  }, 8000);
+    if(speechSynthesis.speaking){ try{ speechSynthesis.resume(); }catch(e){} }
+    else { clearInterval(keepAlive); if(started) done(); }
+  }, 7000);
 }
 
 let mouthTimer=null;
@@ -1192,15 +1199,18 @@ function startMouth(){
 }
 function stopMouth(){ clearInterval(mouthTimer); speakOpen=0; }
 function hush(quiet){
+  speakSeq++;
   try{ speechSynthesis.cancel(); }catch(e){}
   clearTimeout(startWatch); clearInterval(keepAlive);
   speaking=false; stopMouth();
-  if(!quiet) resumeMicSoon();
+  if(!quiet) endOfTurn();
 }
 
 /* ─────────── الصوت: سمع ─────────── */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec=null, wantHear=false, recRunning=false, recFails=0, resumeTimer=null;
+let micSuspended=false;          // مقفول عمداً بينما آريس بيرد
+let heardAt=0, lastInterim='', silenceTimer=null, lastFinalText='', lastFinalAt=0;
 
 function hearUI(on, txt){
   const b=$('#bMic'); if(!b) return;
@@ -1212,47 +1222,67 @@ function hearUI(on, txt){
   if(hl){ hl.textContent = txt||''; hl.dataset.on = txt? '1':'0'; }
 }
 function stopRec(){
+  clearTimeout(silenceTimer); lastInterim='';
   try{ rec && rec.abort(); }catch(e){}
   recRunning=false;
 }
 function startRec(){
-  if(!wantHear || recRunning || speaking) return;
+  if(!wantHear || recRunning || speaking || micSuspended) return;
   if(!rec) rec=makeRec();
   if(!rec) return;
-  try{ rec.lang=M.cfg.lang; rec.start(); recRunning=true; }
+  try{ rec.lang=M.cfg.lang; rec.start(); recRunning=true; heardAt=now(); }
   catch(e){
-    // InvalidStateError: شغّال أصلاً — منتجاهل
-    if(String(e && e.name)!=='InvalidStateError'){
-      setTimeout(()=>{ recRunning=false; startRec(); }, 500);
-    }
+    if(String(e && e.name)==='InvalidStateError'){ recRunning=true; }   // شغّال أصلاً
+    else setTimeout(()=>{ recRunning=false; startRec(); }, 500);
   }
 }
-function resumeMicSoon(){
+/* نهاية دور آريس: بيرجّع السمع بأمان */
+function endOfTurn(){
+  micSuspended=false;
   clearTimeout(resumeTimer);
   if(!wantHear) return;
-  // منستنى شوي لتنطفي سماعات الجهاز فما يسمع حالو
-  resumeTimer=setTimeout(()=>{ if(wantHear && !speaking) startRec(); }, 550);
+  resumeTimer=setTimeout(()=>{ if(wantHear && !speaking) startRec(); }, 500);
+}
+function resumeMicSoon(){ endOfTurn(); }
+
+/* استلام جملة من المايك */
+function takeSpeech(txt){
+  const s=(txt||'').trim();
+  if(!s) return;
+  // حماية من التكرار: نفس الجملة خلال ثانيتين = صدى
+  if(s===lastFinalText && now()-lastFinalAt<2000) return;
+  lastFinalText=s; lastFinalAt=now();
+  clearTimeout(silenceTimer); lastInterim='';
+  hearUI(true,'');
+  micSuspended=true;      // ما بيرجع يسمع إلا لما يخلص رده
+  stopRec();
+  incoming(s);
 }
 
 function makeRec(){
   if(!SR) return null;
   const r=new SR();
-  r.continuous=true; r.interimResults=true; r.maxAlternatives=1; r.lang=M.cfg.lang;
+  // continuous ما إلو دعم موثوق (خصوصاً على أندرويد) — منشتغل بجملة جملة ومنعيد التشغيل
+  r.continuous=false; r.interimResults=true; r.maxAlternatives=1; r.lang=M.cfg.lang;
 
-  r.onstart=()=>{ recRunning=true; recFails=0; hearUI(true,'… عم أسمع، احكي'); };
+  r.onstart=()=>{ recRunning=true; recFails=0; heardAt=now(); hearUI(true,'… عم أسمع، احكي'); };
+  r.onaudiostart=()=>{ heardAt=now(); };
+  r.onspeechstart=()=>{ heardAt=now(); };
 
   r.onresult=e=>{
+    heardAt=now();
     let fin='', mid='';
     for(let i=e.resultIndex;i<e.results.length;i++){
       const t=e.results[i][0].transcript;
       if(e.results[i].isFinal) fin+=t; else mid+=t;
     }
-    if(mid) hearUI(true, '… '+mid.slice(-60));
-    if(fin.trim()){
-      hearUI(true,'');
-      // منوقف السمع بينما هو بيرد، حتى ما يسمع صوت حالو
-      stopRec();
-      incoming(fin.trim());
+    if(fin.trim()){ takeSpeech(fin); return; }
+    if(mid.trim()){
+      lastInterim=mid;
+      hearUI(true,'… '+mid.slice(-60));
+      // بعض المتصفحات ما بتعلن «نهائي» أبداً — بعد سكوت ثانية ونص منعتبرها خلصت
+      clearTimeout(silenceTimer);
+      silenceTimer=setTimeout(()=>{ if(lastInterim.trim()) takeSpeech(lastInterim); }, 1500);
     }
   };
 
@@ -1269,25 +1299,33 @@ function makeRec(){
     }
     if(err==='network'){
       recFails++;
-      if(recFails>=3){ wantHear=false; hearUI(false);
+      if(recFails>=4){ wantHear=false; hearUI(false);
         bubble('التعرّف على الصوت بحاجة إنترنت وما عم يوصل. اكتبلي بالمربع تحت وأنا بضل بحكي معك بصوتي.','note'); }
       return;
     }
-    if(err==='no-speech' || err==='aborted') return;   // طبيعي
+    if(err==='no-speech' || err==='aborted') return;   // طبيعي تماماً
     recFails++;
   };
 
   r.onend=()=>{
     recRunning=false;
-    if(wantHear && M.cfg.cont && !speaking){
-      const wait = recFails>1 ? Math.min(4000, 400*recFails) : 300;
-      setTimeout(()=>{ if(wantHear && !speaking) startRec(); }, wait);
+    // إذا في كلام مؤقت ما وصل لنهائي، منعتبرو جملة
+    if(lastInterim.trim() && !micSuspended){ takeSpeech(lastInterim); return; }
+    if(wantHear && M.cfg.cont && !speaking && !micSuspended){
+      const wait = recFails>1 ? Math.min(3000, 350*recFails) : 250;
+      setTimeout(()=>{ if(wantHear && !speaking && !micSuspended) startRec(); }, wait);
     } else if(!wantHear){
       hearUI(false);
     }
   };
   return r;
 }
+
+/* حارس: إذا المايك مفروض شغّال وعلق، بيصلّحو لحالو */
+setInterval(()=>{
+  if(!wantHear || speaking || micSuspended || busy) return;
+  if(!recRunning && now()-heardAt>6000){ heardAt=now(); startRec(); }
+}, 3000);
 
 function micToggle(){
   unlockAudio();
@@ -1506,6 +1544,71 @@ function readFeeling(t){
   return null;
 }
 
+/* ─────────── نظام إصلاح الذات ─────────── */
+/* بيفحص كل أجهزتو، بيصلّح اللي بيقدر عليه، وبيقول بالعربي شو صار */
+async function selfCheck(spoken){
+  const found=[], fixed=[], stuck=[];
+  const d=await diagnose();
+
+  // ١) الصوت
+  if(!('speechSynthesis' in window)){ found.push('ما في محرّك نطق بهالمتصفح'); stuck.push('افتحو بـ Chrome أو Edge'); }
+  else{
+    if(!voices.length){ loadVoices(); if(voices.length) fixed.push('حمّلت قائمة الأصوات'); }
+    if(!audioReady){ unlockAudio(); fixed.push('فتحت قفل الصوت'); }
+    if(speechSynthesis.paused){ try{ speechSynthesis.resume(); fixed.push('صوتي كان متوقف — رجّعتو'); }catch(e){} }
+    if(speaking && !speechSynthesis.speaking){ speaking=false; stopMouth(); fixed.push('حرّرت الفم اللي كان عالق'); }
+    if(!M.cfg.speak){ M.cfg.speak=true; $('#oSpeak').checked=true; memSave(); fixed.push('شغّلت النطق (كان مطفي من الإعدادات)'); }
+    if(!voices.length){ found.push('ما في ولا صوت مثبّت على الجهاز'); stuck.push('نزّل حزمة صوت من إعدادات النظام'); }
+    else if(!voices.some(v=>v.lang.toLowerCase().startsWith('ar')))
+      found.push('ما في صوت عربي — بحكي بصوت أجنبي واللفظ غريب');
+  }
+
+  // ٢) حالات داخلية عالقة — بتنصلّح دايماً، مهما كانت حالة الأذونات
+  if(micSuspended && !speaking){ micSuspended=false; fixed.push('فكيت قفل المايك اللي ضل عالق'); }
+  if(busy){ busy=false; fixed.push('حرّرت التفكير اللي كان عالق'); }
+  if(hearing && !wantHear){ hearUI(false); fixed.push('ظبّطت مؤشّر السمع'); }
+  clearTimeout(silenceTimer); lastInterim='';
+
+  // ٣) المايك
+  if(!SR){ found.push('متصفحك ما بيدعم السمع'); stuck.push('افتحو بـ Chrome أو Edge'); }
+  else if(!d.secure){ found.push('الصفحة مو على https'); stuck.push('لازم https حتى يشتغل المايك'); }
+  else if(d.mic==='denied'){ found.push('إذن المايك محظور'); stuck.push('القفل 🔒 جنب العنوان ← الأذونات ← رجّع المايك «سماح» ← حدّث'); }
+  else{
+    if(wantHear && !recRunning){ stopRec(); startRec(); fixed.push('عدت شغّلت السمع'); }
+    if(d.mic==='prompt'){ found.push('لسا ما أعطيتني إذن المايك'); stuck.push('اضغط «كلّمني» واسمحلي بالمايك'); }
+  }
+
+  // ٤) الكاميرا
+  if(V.on && !vid.videoWidth){ camOff(); fixed.push('سكّرت الكاميرا العالقة'); }
+
+  // ٥) الشاشة والذاكرة
+  fitRobot();
+  if(!$('#mouthPath').getAttribute('d')){ paintNow(); fixed.push('عدت رسمت وجهي'); }
+  try{ memSave(); }catch(e){ found.push('ذاكرتي ما عم تنحفظ'); stuck.push('التخزين ممتلئ — امسح شي من المتصفح'); }
+
+  // ٥) نسخة قديمة مخزّنة؟
+  if('serviceWorker' in navigator){
+    try{ const rs=await navigator.serviceWorker.getRegistrations(); rs.forEach(x=>x.update()); }catch(e){}
+  }
+
+  renderPerm(await diagnose());
+
+  const L=[];
+  if(fixed.length) L.push('صلّحت لحالي:\n'+fixed.map(x=>'• '+x).join('\n'));
+  if(found.length) L.push('لقيت مشاكل:\n'+found.map(x=>'• '+x).join('\n'));
+  if(stuck.length) L.push('محتاج منك:\n'+stuck.map(x=>'• '+x).join('\n'));
+  if(!L.length) L.push('فحصت حالي كامل — كل شي تمام. الصوت والسمع والذاكرة والوجه شغّالين.');
+
+  const msg=L.join('\n\n');
+  if(spoken!==false){
+    setMood(found.length||stuck.length ? 'think' : 'content', 4200);
+    bubble(msg,'him'); log('him',msg);
+    speak(fixed.length ? 'صلّحت اللي قدرت عليه. اقرا التفاصيل تحت.'
+                       : (found.length||stuck.length ? 'لقيت مشكلة، اقرا التفاصيل تحت.' : 'فحصت حالي، كل شي تمام.'));
+  }
+  return {found,fixed,stuck};
+}
+
 /* ─────────── الدماغ المحلي ─────────── */
 /* حالة الحوار — حتى يقدر يتابع الموضوع ويسأل ويستنى جواب */
 const CONV = { awaiting:null, topic:null, asked:0, lastReplyAt:0 };
@@ -1609,6 +1712,11 @@ function localReply(t){
   if(f==='greet'){ setMood('happy',3200); CONV.awaiting='howareyou';
     const h=new Date().getHours();
     return `${h<12?'صباح الخير':'مسا الخير'}${nm}! أنا منيح ما دام عم تحكي معي. ${M.bond>30?'صرلنا زمن سوا 🙂 ':''}وإنت كيفك؟`; }
+
+  // شكوى عن عطل → بيفحص حالو ويصلّح
+  if(/(ما عم تسمعني|ما بتسمعني|المايك ما|مشكلة بالمايك|ما عم ترد|ما بترد|صوتك ما|ما عم اسمعك|ما بسمعك|صلّح حالك|صلح حالك|افحص حالك|في مشكلة|عطلان|مو شغال|ما بيشتغل|خربان)/.test(t)){
+    selfCheck(); return null;
+  }
 
   // أوامر
   if(/^(اسكت|بس خلص|كفى)/.test(t)){ hush(); return null; }
@@ -1830,7 +1938,14 @@ async function cloudReply(text, img){
 }
 
 /* ─────────── التدفّق ─────────── */
-let busy=false;
+let busy=false, busySince=0;
+/* حارس: إذا علق «عم يفكّر» لأي سبب، بيحرّرو لحالو بدل ما يصير أطرش للأبد */
+setInterval(()=>{
+  if(busy && now()-busySince>15000){
+    busy=false; micSuspended=false;
+    setMood(baseMood||'calm'); endOfTurn();
+  }
+}, 4000);
 function him(text, md){
   if(!text) return;
   text = mirror(text);
@@ -1840,6 +1955,7 @@ function him(text, md){
 }
 async function incoming(text, forceEye){
   if(!text||busy) return;
+  busySince=now();
   bubble(text,'me'); log('me',text); learn(text);
 
   // أوامر فورية
@@ -1863,6 +1979,8 @@ async function incoming(text, forceEye){
   }finally{
     busy=false;
     if(mood==='think') setMood(baseMood);
+    // أمان: إذا ما طلع منو صوت لأي سبب، لازم يرجع يسمع بكل الأحوال
+    setTimeout(()=>{ if(!speaking) endOfTurn(); }, 400);
   }
 }
 
@@ -1940,6 +2058,7 @@ $$('.tab').forEach(t=>t.onclick=()=>{
 
 $('#bMic').onclick=micToggle;
 $('#bHush').onclick=()=>hush();
+$('#bFix').onclick=()=>{ unlockAudio(); selfCheck(); };
 $('#bUnlock').onclick=()=>{
   audioReady=false; unlockAudio(); spokeEver=false;
   const t='تمام، صوتي اشتغل. هلق بتسمعني منيح.';
