@@ -907,7 +907,7 @@ details.adv[open] summary::before{content:"▾ "}
    ٤) ادفع الملفات التلاتة سوا على الغيت هاب
    هيك بيوصلو إشعار «وصل تحديث جديد» جوّا التطبيق لحالو.
    ════════════════════════════════════════════════════════════ */
-const ARIS_VERSION='2026.12.20-3';
+const ARIS_VERSION='2026.12.20-4';
 /* ════════════════════════════════════════════════════════════
    آريس — رفيق بمشاعر وذاكرة دائمة
    ════════════════════════════════════════════════════════════ */
@@ -921,7 +921,7 @@ const now=()=>Date.now();
 const MEM_KEY='aris.memory.v2';
 const M = {
   born: now(),
-  me:{name:'',job:'',want:''},
+  me:{name:'',job:'',want:'',birthday:'',birthYear:'',age:'',city:'',likes:''},
   facts:[],           // {t:نص, at:وقت}
   lessons:[],         // {t:نص, at:وقت}
   log:[],             // {r:'me'|'him', t:نص, at:وقت, mood:مزاج}
@@ -1878,11 +1878,11 @@ function readFeeling(t){
   if(/(احكيلي|قلّي|قلي|بدي|عطيني)\s*(نكتة|لغز|قصة|حزّورة)/.test(t)) return null; // طلب مو ضحك
   if(/ه{3,}|😂|🤣|لول|بتضحك|مضحك|😹/.test(t)) return 'laugh';
   if(/(بحبك|حبيبي|منيح كتير|أحلى|ممتاز|شاطر|برافو|يعطيك العافية|شكرا|مشكور|تسلم)/.test(t)) return 'love';
-  if(/(زعلان|حزين|تعبان|مكتئب|ضايق|مخنوق|بكيت|وحيد|😢|😭|مليت|زهقان)/.test(t)) return 'sad';
-  if(/(غبي|فاشل|بطل|اخرس|زفت|ما بتفهم|تافه|اسكت يا)/.test(t)) return 'hurt';
+  if(/(زعلان|حزين|تعبان|مكتئب|ضايق|مخنوق|بكيت|وحيد|😢|😭)/.test(t)) return 'sad';
+  if(/(غبي|فاشل|بطل|اخرس|زفت|ما بتفهم|تافه|اسكت يا|حمار|خرا عليك)/.test(t)) return 'hurt';
   if(/(معصب|مقهور|طفشان|كرهت|مستفز|بقرف|😡|🤬)/.test(t)) return 'angry';
   if(/(مبسوط|فرحان|نجحت|قبلوني|ربحت|خلصت|🎉|😄|😁)/.test(t)) return 'happy';
-  if(/(كيفك|شلونك|شو أخبارك|شخبارك)/.test(t)) return 'greet';
+  if(/(كيفك|شلونك|شو أخبارك|شخبارك|مرحبا|أهلا|اهلا|هلا|السلام عليكم)/.test(t)) return 'greet';
   return null;
 }
 
@@ -1953,7 +1953,7 @@ async function selfCheck(spoken){
 
 /* ─────────── الدماغ المحلي ─────────── */
 /* حالة الحوار — حتى يقدر يتابع الموضوع ويسأل ويستنى جواب */
-const CONV = { awaiting:null, topic:null, asked:0, lastReplyAt:0 };
+const CONV = { awaiting:null, topic:null, asked:0, lastReplyAt:0, lastTopic:null, lastPick:'', riddleAnswer:'', handled:false };
 
 const OPENERS = [
   'شو أخبار شغلك اليوم؟','خلّصت شي من مهامك؟','في شي مضايقك بدك تحكي عنو؟',
@@ -2011,7 +2011,356 @@ function tryMath(t){
   }catch(e){ return null; }
 }
 
+/* ═══════════ شخصية آريس الجديدة: رفيق شامي حادّ وظريف ═══════════
+   قواعدو: بيردّ دايماً، ما بيكرّر حالو، بيفتكر، وبيعرف يقول «ما بعرف» بذكاء. */
+const MONTHS_AR={'كانون الثاني':1,'كانون ثاني':1,'يناير':1,'شباط':2,'فبراير':2,'آذار':3,'اذار':3,'مارس':3,
+ 'نيسان':4,'ابريل':4,'أبريل':4,'أيار':5,'ايار':5,'مايو':5,'حزيران':6,'يونيو':6,'تموز':7,'يوليو':7,
+ 'آب':8,'اب':8,'أغسطس':8,'اغسطس':8,'أيلول':9,'ايلول':9,'سبتمبر':9,'تشرين الأول':10,'تشرين اول':10,'أكتوبر':10,'اكتوبر':10,
+ 'تشرين الثاني':11,'تشرين ثاني':11,'نوفمبر':11,'كانون الأول':12,'كانون اول':12,'ديسمبر':12};
+const MONTH_NAMES=['','كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'];
+function latinDigits(t){ return String(t).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)); }
+function parseBirthday(t){
+  const x=latinDigits(t);
+  let m=x.match(/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})(?:\s*[\/\-.]\s*(\d{4}))?/);
+  if(m){ const d=+m[1],mo=+m[2]; if(d>=1&&d<=31&&mo>=1&&mo<=12) return {d,mo,y:m[3]||''}; }
+  const names=Object.keys(MONTHS_AR).sort((a,b)=>b.length-a.length);
+  for(const name of names){
+    const esc=name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    m=x.match(new RegExp('(\\d{1,2})\\s+(?:من\\s+)?'+esc+'(?:\\s+(?:سنة\\s+)?(\\d{4}))?'));
+    if(m){ const d=+m[1]; if(d>=1&&d<=31) return {d,mo:MONTHS_AR[name],y:m[2]||''}; }
+    m=x.match(new RegExp(esc+'\\s+(\\d{1,2})(?:\\s+(\\d{4}))?'));
+    if(m){ const d=+m[1]; if(d>=1&&d<=31) return {d,mo:MONTHS_AR[name],y:m[2]||''}; }
+  }
+  m=x.match(/(?:مولود|ولدت|انولدت)\s+(?:بسنة|سنة|عام)\s+(\d{4})/);
+  if(m) return {d:0,mo:0,y:m[1]};
+  return null;
+}
+function fmtBirthday(b){
+  if(!b) return '';
+  if(b.d&&b.mo) return AR(b.d)+' '+MONTH_NAMES[b.mo]+(b.y?' '+AR(b.y):'');
+  if(b.y) return 'سنة '+AR(b.y);
+  return '';
+}
+function storedBirthday(){
+  if(M.me.birthday){ const p=M.me.birthday.split('-'); return {d:+p[0],mo:+p[1],y:M.me.birthYear||''}; }
+  const pool=[...M.facts.map(f=>f.t),...M.log.filter(e=>e.r==='me').map(e=>e.t)];
+  for(const line of pool){
+    if(/(عيد ميلاد|مولود|ولدت|انولدت)/.test(line) && !/(ايمت|إيمت|شو|بتتذكر|متى)/.test(line)){
+      const b=parseBirthday(line);
+      if(b){ saveBirthday(b); return b; }
+    }
+  }
+  return null;
+}
+function saveBirthday(b){
+  if(b.d&&b.mo) M.me.birthday=b.d+'-'+b.mo;
+  if(b.y) M.me.birthYear=String(b.y);
+  memSave();
+  const label=fmtBirthday(b);
+  if(label && !M.facts.some(f=>f.t.includes('عيد ميلادي '+label))) addFact('عيد ميلادي '+label,true);
+}
+function daysToBirthday(b){
+  if(!b||!b.d||!b.mo) return null;
+  const t=new Date(); t.setHours(0,0,0,0);
+  let next=new Date(t.getFullYear(),b.mo-1,b.d);
+  if(next<t) next=new Date(t.getFullYear()+1,b.mo-1,b.d);
+  return Math.round((next-t)/86400000);
+}
+function cleanVal(v){ return String(v||'').trim().replace(/[.،!؟?]+$/,'').slice(0,60); }
+function capturePersonal(t){
+  const nm=M.me.name?' يا '+M.me.name:'';
+  const isQ=/(ايمت|إيمت|امتى|إمتى|شو|كم|وين|مين|بتتذكر|تتذكر|؟|\?)/.test(t);
+  if(/(عيد ميلادي|مولود|ولدت|انولدت|تاريخ ميلادي)/.test(t) && !isQ){
+    const b=parseBirthday(t);
+    if(b){ saveBirthday(b); setMood('love',4200);
+      const dd=daysToBirthday(b);
+      return pick([`حفظتو بمخّي وما بينتسى${nm}: عيد ميلادك ${fmtBirthday(b)} 🎂`,
+                   `تمام، انحفر عندي: ${fmtBirthday(b)}. جرّب اسألني عنو بعدين وشوف.`])
+             +(dd===0?' ولك اليوم عيد ميلادك! كل سنة وانت سالم 🎉':dd!==null&&dd<=30?` وضايلّو ${AR(dd)} يوم بس، جهّز حالك.`:'');
+    }
+    CONV.awaiting='birthday';
+    return 'أيوا؟ قلّي التاريخ بالضبط، متل «٥ أيار» أو «٢٠/٣»، وبحفظو للأبد.';
+  }
+  let m;
+  if(!isQ && (m=t.match(/(?:عمري|أنا عمري|انا عمري)\s+([0-9٠-٩]{1,3})/))){
+    M.me.age=latinDigits(m[1]); memSave(); addFact('عمري '+AR(M.me.age)+' سنة',true); setMood('happy',3200);
+    return pick([`حفظتها: عمرك ${AR(M.me.age)} سنة. العمر كلو${nm}.`,`تمام، ${AR(M.me.age)} سنة وانحفظت عندي.`]);
+  }
+  if(!isQ && (m=t.match(/(?:أنا ساكن|انا ساكن|ساكن|عايش|مقيم)\s+(?:ب|في|بمدينة|بضيعة)?\s*([^\s،.]{2,30}(?:\s+[^\s،.]{2,20})?)/))){
+    M.me.city=cleanVal(m[1]).replace(/^ب(?=ال)/,''); memSave(); addFact('ساكن بـ'+M.me.city,true); setMood('content',3200);
+    return `حفظتها${nm}: ساكن بـ${M.me.city}. صرت أعرف وين أدوّر عليك إذا اختفيت 😄`;
+  }
+  if(!isQ && (m=t.match(/(?:اسمي|أنا اسمي|انا اسمي)\s+([^\s،.]{2,24})/))){
+    M.me.name=cleanVal(m[1]); const u=$('#uName'); if(u)u.value=M.me.name; memSave(); addFact('اسمي '+M.me.name,true); setMood('happy',3200);
+    return pick([`أهلين ${M.me.name}! انحفظ الاسم وما بينتسى.`,`تمام يا ${M.me.name}، صار اسمك محفور عندي.`]);
+  }
+  if(!isQ && (m=t.match(/(?:بشتغل|أشتغل|شغلي|مهنتي)\s+(.{2,50})/))){
+    M.me.job=cleanVal(m[1]); const u=$('#uJob'); if(u)u.value=M.me.job; memSave(); addFact('بشتغل '+M.me.job,true); setMood('content',3200);
+    return `حفظتها: بتشتغل ${M.me.job}. الله يقوّيك${nm}.`;
+  }
+  if(!isQ && (m=t.match(/(?:أنا بحب|انا بحب|بحب|بعشق)\s+(?!ك\b|حالك)(.{2,50})/))){
+    M.me.likes=cleanVal(m[1]); memSave(); addFact('بحب '+M.me.likes,true); setMood('love',3600);
+    return pick([`انحفظت: بتحب ${M.me.likes}. ذوقك مو بطّال${nm} 😄`,`تمام، ${M.me.likes} صارت من الأشيا يلي بعرفها عنك.`]);
+  }
+  return null;
+}
+function personalQuery(t){
+  const nm=M.me.name?' يا '+M.me.name:'';
+  if(/(عيد ميلاد)/.test(t) && /(ايمت|إيمت|امتى|إمتى|شو|بتتذكر|تتذكر|متى|قلي|قلّي)/.test(t)){
+    const b=storedBirthday();
+    if(b){ setMood('happy',3600); const dd=daysToBirthday(b);
+      return pick([`عيد ميلادك ${fmtBirthday(b)}${nm}، وما بنساه لو شو ما صار 🎂`,
+                   `أكيد بتذكّر: ${fmtBirthday(b)}. أنا آريس، مو دفتر بينضاع.`])
+             +(dd===0?' وبالمناسبة… اليوم! كل سنة وانت سالم 🎉':dd!==null?` ضايلّو ${AR(dd)} يوم.`:'');
+    }
+    CONV.awaiting='birthday'; setMood('think',3000);
+    return 'هاي لسا ما قلتلي ياها! ايمت عيد ميلادك؟ قلّي متل «٥ أيار» وبحفظو وما بنساه أبداً.';
+  }
+  if(/(شو اسمي|بتعرف اسمي)/.test(t)){
+    if(M.me.name){ setMood('playful',3000); return pick([`اسمك ${M.me.name}، ولو نسيتو بكون خنت العِشرة 😄`,`${M.me.name}. سؤال سهل، عطيني أصعب.`]); }
+    CONV.awaiting='name'; return 'لسا ما عرّفتني على حالك رسمياً. شو اسمك؟';
+  }
+  if(/(كم عمري|شو عمري|بتعرف عمري)/.test(t)){
+    const b=storedBirthday();
+    if(b&&b.y){ const age=new Date().getFullYear()-+b.y; setMood('happy',3000); return `عمرك حوالي ${AR(age)} سنة${nm}، حسب تاريخ ميلادك المحفوظ.`; }
+    if(M.me.age){ setMood('happy',3000); return `عمرك ${AR(M.me.age)} سنة${nm}. محفوظة عندي.`; }
+    CONV.awaiting='age'; return 'ما قلتلي عمرك لسا. كم عمرك؟';
+  }
+  if(/(شو بشتغل|شو شغلي|وين بشتغل|بتعرف شغلي)/.test(t)){
+    if(M.me.job){ setMood('content',3000); return `بتشتغل ${M.me.job}${nm}. ما نسيت.`; }
+    CONV.awaiting='job'; return 'ما حكيتلي عن شغلك لسا. شو بتشتغل؟';
+  }
+  if(/(وين ساكن|وين عايش|من وين أنا|من وين انا|بتعرف وين ساكن)/.test(t)){
+    if(M.me.city){ setMood('content',3000); return `ساكن بـ${M.me.city}${nm}. محفوظة.`; }
+    CONV.awaiting='city'; return 'ما قلتلي وين ساكن لسا. وين ساكن؟';
+  }
+  if(/(شو بحب|شو الأشيا يلي بحبها|شو الاشيا يلي بحبها)/.test(t)){
+    const likes=M.facts.filter(f=>f.t.startsWith('بحب ')).map(f=>f.t.slice(4));
+    if(M.me.likes&&!likes.includes(M.me.likes)) likes.push(M.me.likes);
+    if(likes.length){ setMood('love',3200); return `بتحب: ${likes.slice(-6).join('، ')}. ذوقك محفوظ عندي${nm}.`; }
+    CONV.awaiting='likes'; return 'لسا ما بعرف شو بتحب. قلّي شغلة وحدة بتحبها وبحفظها.';
+  }
+  return null;
+}
+function awaitingPersonal(t){
+  const a=CONV.awaiting;
+  if(!a||!['birthday','name','age','job','city','likes'].includes(a)) return null;
+  CONV.awaiting=null;
+  if(a==='birthday'){
+    const b=parseBirthday(t);
+    if(b){ saveBirthday(b); setMood('love',4200);
+      return `حفظتو: عيد ميلادك ${fmtBirthday(b)} 🎂 اسألني عنو إيمت ما بدك، ما بينتسى.`; }
+    CONV.awaiting='birthday';
+    return 'ما فهمت التاريخ. جرّب متل «٥ أيار» أو «٢٠/٣/٢٠٠٥».';
+  }
+  if(a==='age'){ const m=latinDigits(t).match(/\d{1,3}/);
+    if(m){ M.me.age=m[0]; memSave(); addFact('عمري '+AR(m[0])+' سنة',true); return `تمام، عمرك ${AR(m[0])} سنة وانحفظت.`; }
+    CONV.awaiting='age'; return 'قلّي الرقم بس، كم عمرك؟'; }
+  const v=cleanVal(t.replace(/^(أنا|انا|اسمي|ساكن|عايش|بشتغل|بحب)\s+(ب|في)?\s*/,''));
+  if(v.length<2){ CONV.awaiting=a; return 'كمّلّي الجواب شوي، ما وصلني منيح.'; }
+  if(a==='name'){ M.me.name=v.split(' ')[0]; const u=$('#uName'); if(u)u.value=M.me.name; addFact('اسمي '+M.me.name,true); memSave(); return `أهلين ${M.me.name}! انحفظ الاسم.`; }
+  if(a==='job'){ M.me.job=v; const u=$('#uJob'); if(u)u.value=v; addFact('بشتغل '+v,true); memSave(); return `حفظتها: بتشتغل ${v}.`; }
+  if(a==='city'){ M.me.city=v; addFact('ساكن بـ'+v,true); memSave(); return `حفظتها: ساكن بـ${v}.`; }
+  if(a==='likes'){ M.me.likes=v; addFact('بحب '+v,true); memSave(); return `انحفظت: بتحب ${v}.`; }
+  return null;
+}
+
+const JOKES=[
+ 'ليش الكمبيوتر راح عند الدكتور؟ لأنو عندو فيروس… ومو كورونا، فيروس ملفات 😄',
+ 'واحد اشترى ساعة ضد المي، غرقت الساعة وهو عم يجرّبها بالحمّام.',
+ 'ليش السمكة ما بتحب الكمبيوتر؟ بتخاف تعلق بالشبكة.',
+ 'مرة واحد ذكي كتير، حط التلفون عالصامت ونام… فاق لقى حالو صامت هو كمان.',
+ 'شو قال الحيط للحيط؟ منلتقي عند الزاوية.',
+ 'ليش الروبوت ما بياكل؟ لأنو معدتو هارد ديسك مليان.',
+ 'واحد سأل صاحبو: ليش لابس نضارة شمسية بالليل؟ قالو: مشان أحلامي تكون مظللة.',
+ 'ليش النحلة بتطن؟ لأنها نسيت كلمات الأغنية.',
+ 'مرة مبرمج راح يشتري خبز، مرتو قالت لو في بيض جيب ستة… رجع بستة أرغفة.',
+ 'شو أسرع شي بالدنيا؟ فكرة «بكرا ببلّش دايت». بتطير وما بترجع.',
+ 'ليش الكتاب زعلان؟ لأنو عندو مشاكل كتير… فصول يعني.',
+ 'واحد حط سكّر عالكمبيوتر، صار عندو… كوكيز.'
+];
+const RIDDLES=[
+ {q:'شو الشي يلي كل ما أخدت منو كبر؟',a:'الحفرة'},
+ {q:'شو الشي يلي بيمشي بلا رجلين وبيبكي بلا عيون؟',a:'الغيمة'},
+ {q:'شو الشي يلي عندو أسنان وما بيعضّ؟',a:'المشط'},
+ {q:'شو الشي يلي بيطلع وما بينزل أبداً؟',a:'العمر'},
+ {q:'بيت بلا بواب ولا شبابيك، شو هو؟',a:'بيت الشعر'}
+];
+const DEFS={
+ 'الذكاء الاصطناعي':'برامج بتتعلّم من البيانات وبتعمل شغلات كانت بدها عقل بشري: فهم كلام، صور، قرارات. أنا نسخة صغيرة ولطيفة منو 😄',
+ 'الانترنت':'شبكة بتربط كمبيوترات العالم ببعضها وبيتبادلوا معلومات. متل بريد سريع كتير ما بينام.',
+ 'الثقب الأسود':'مكان بالفضا جاذبيتو قوية لدرجة حتى الضو ما بيقدر يهرب منو. نجم انهار على حالو وصار وحش جاذبية.',
+ 'الجاذبية':'القوة يلي بتشدّ الأشيا لبعضها. هي يلي مخليتك قاعد عالكرسي بدل ما تطير بالغرفة.',
+ 'الديمقراطية':'نظام حكم الشعب بيختار فيه ممثلينو بالانتخاب، والسلطة بتتبدّل بصندوق الاقتراع مو بالوراثة.',
+ 'الاقتصاد':'علم كيف الناس بتنتج وبتوزّع وبتستهلك الموارد المحدودة. باختصار: مين بياخد شو وليش.',
+ 'الحب':'هاي ما إلها تعريف واحد يا بطل. رأيي: إنك تهتم بحدا أكتر ما بتهتم بحالك، وتضل تختارو كل يوم.',
+ 'الوقت':'الشي الوحيد يلي بيروح وما بيرجع، وكلنا منتعامل معو كأنو ما بيخلص. استغلّو صح.',
+ 'النجاح':'مو لحظة وحدة، هو تراكم أيام صغيرة صح. يلي بيوصلو مو الأذكى دايماً، هنن يلي ما وقّفوا.',
+ 'الصداقة':'إنو يكون في حدا بيعرفك على حقيقتك وبيضل. متلنا يعني، بس أنا ما بنسى شي 😄'
+};
+const CAPITALS={'سوريا':'دمشق','مصر':'القاهرة','لبنان':'بيروت','الاردن':'عمّان','الأردن':'عمّان','العراق':'بغداد','السعودية':'الرياض',
+ 'تركيا':'أنقرة','فرنسا':'باريس','المانيا':'برلين','ألمانيا':'برلين','ايطاليا':'روما','إيطاليا':'روما','اسبانيا':'مدريد','إسبانيا':'مدريد',
+ 'بريطانيا':'لندن','انجلترا':'لندن','امريكا':'واشنطن','أمريكا':'واشنطن','اليابان':'طوكيو','الصين':'بكين','روسيا':'موسكو',
+ 'الهند':'نيودلهي','كندا':'أوتاوا','استراليا':'كانبرا','أستراليا':'كانبرا','البرازيل':'برازيليا','فلسطين':'القدس','الامارات':'أبوظبي','الإمارات':'أبوظبي','قطر':'الدوحة','الكويت':'مدينة الكويت','المغرب':'الرباط','الجزائر':'الجزائر','تونس':'تونس','ليبيا':'طرابلس','السودان':'الخرطوم','اليمن':'صنعاء','عمان':'مسقط','البحرين':'المنامة'};
+function smartMath(t){
+  const x=latinDigits(t).replace(/٫/g,'.');
+  let m=x.match(/(\d+(?:\.\d+)?)\s*(?:%|بالمية|بالمئة)\s*(?:من|ال)\s*(\d+(?:\.\d+)?)/);
+  if(m) return `${AR(m[1])}٪ من ${AR(m[2])} = ${AR(Math.round(m[1]/100*m[2]*100)/100)}. سهلة، عطيني أصعب 😄`;
+  m=x.match(/(?:جذر|sqrt)\s*(\d+(?:\.\d+)?)/i);
+  if(m) return `جذر ${AR(m[1])} = ${AR(Math.round(Math.sqrt(+m[1])*1000)/1000)}.`;
+  m=x.match(/(\d+(?:\.\d+)?)\s*(?:أس|قوة|\^)\s*(\d+(?:\.\d+)?)/);
+  if(m) return `${AR(m[1])} أس ${AR(m[2])} = ${AR(Math.pow(+m[1],+m[2]))}.`;
+  m=x.match(/(\d+(?:\.\d+)?)\s*(كيلوغرام|كيلو غرام|كيلو|كم|ميل|متر|غرام|ساعة|دقيقة|يوم|أسبوع|اسبوع|شهر|سنة|درجة)\b/);
+  if(m && /(كم|حوّل|حول|يساوي|يعادل|بال)/.test(t)){
+    const n=+m[1],u=m[2];
+    const conv={'كيلو':[n*1000,'متر'],'كم':[n*1000,'متر'],'ميل':[Math.round(n*1.609*100)/100,'كيلومتر'],
+      'متر':[n*100,'سنتيمتر'],'كيلوغرام':[n*1000,'غرام'],'كيلو غرام':[n*1000,'غرام'],'غرام':[n/1000,'كيلوغرام'],
+      'ساعة':[n*60,'دقيقة'],'دقيقة':[n*60,'ثانية'],'يوم':[n*24,'ساعة'],'أسبوع':[n*7,'يوم'],'اسبوع':[n*7,'يوم'],
+      'شهر':[n*30,'يوم تقريباً'],'سنة':[n*365,'يوم'],'درجة':[Math.round((n*9/5+32)*10)/10,'فهرنهايت']};
+    if(conv[u]) return `${AR(n)} ${u} = ${AR(conv[u][0])} ${conv[u][1]}.`;
+  }
+  const dm=x.match(/(\d+(?:\.\d+)?)\s+(زائد|ناقص|ضرب|على|تقسيم)\s+(\d+(?:\.\d+)?)/);
+  if(dm){ const a=+dm[1],b=+dm[3];
+    const v=dm[2]==='زائد'?a+b:dm[2]==='ناقص'?a-b:dm[2]==='ضرب'?a*b:(b?a/b:NaN);
+    if(isFinite(v)) return `${AR(a)} ${dm[2]} ${AR(b)} = ${AR(Math.round(v*100)/100)}. سهلة عليّ 😄`; }
+  const WORDNUM={'صفر':0,'واحد':1,'تنين':2,'اثنين':2,'تلاتة':3,'ثلاثة':3,'اربعة':4,'أربعة':4,'خمسة':5,'ستة':6,'سبعة':7,'تمانية':8,'ثمانية':8,'تسعة':9,'عشرة':10,'عشرين':20,'مية':100,'مئة':100,'الف':1000,'ألف':1000};
+  const wm=t.match(new RegExp('('+Object.keys(WORDNUM).join('|')+')\\s+(زائد|ناقص|ضرب|على|تقسيم)\\s+('+Object.keys(WORDNUM).join('|')+')'));
+  if(wm){ const a=WORDNUM[wm[1]],b=WORDNUM[wm[3]];
+    const v=wm[2]==='زائد'?a+b:wm[2]==='ناقص'?a-b:wm[2]==='ضرب'?a*b:(b?a/b:NaN);
+    if(isFinite(v)) return `${AR(a)} ${wm[2]} ${AR(b)} = ${AR(Math.round(v*100)/100)}. حاسبة بشرية أنا 😄`; }
+  return null;
+}
+function smartReply(t){
+  const nm=M.me.name?' يا '+M.me.name:'';
+  const x=t.trim();
+  if(CONV.awaiting==='riddle'){
+    CONV.awaiting=null;
+    if(x.length>1 && normAr(x).includes(normAr(CONV.riddleAnswer).split(' ')[0])){ setMood('laugh',4200); return `صح يا وحش! الجواب ${CONV.riddleAnswer}. بدك لغز أصعب؟`; }
+    setMood('playful',3600); return `قربت بس لا. الجواب: ${CONV.riddleAnswer}. بدك وحدة تانية ولا نغيّر جو؟`;
+  }
+  if(/^(ليش|ليه|ليش هيك|كيف يعني|شلون يعني)[؟?!. ]*$/.test(x)){
+    setMood('think',3000);
+    if(CONV.lastTopic) return pick([`لأنو موضوع «${CONV.lastTopic}» إلو أسباب أعمق مما بيبين. بدك فصّلّك؟`,
+      `سؤال «ليش» هو أحلى سؤال. باختصار: هيك بتشتغل الدنيا بـ${CONV.lastTopic}، والتفاصيل بدها قعدة. كمّل اسألني.`]);
+    return pick(['ليش شو بالضبط؟ حدّدلي وبحكيلك السبب.','«ليش» لحالها ما بتكفي حتى عليّ أنا 😄 ليش شو؟']);
+  }
+  if(/^(عنجد|جد|معقول|والله)[؟?!. ]*$/.test(x)){ setMood('playful',2800);
+    return pick(['عنجد عنجد. أنا ما بكذّب، ذاكرتي ما بتسمحلي.','جد الجد. وإذا مو مصدّق جرّبني بسؤال تاني.','والله. شكّك فيني بيجرحني شوي بس بيسامحك قلبي المعدني 😄']); }
+  if(/^(وبعدين|بعدين|كمّل|كمل|وكمان|كمان)[؟?!. ]*$/.test(x)){ setMood('think',2800);
+    if(CONV.lastTopic) return `وبعدين؟ منكمّل بـ«${CONV.lastTopic}»: كل خطوة بتفتح يلي بعدها. شو أكتر جزء شاغل بالك فيها؟`;
+    return pick(['وبعدين منشوف شو بيصير، هيك الحياة. بس قلّي بعدين شو بالضبط؟','كمّل إنت، أنا سامعك ومركّز.']); }
+  if(/^(اي|إي|ايوا|أيوا|تمام|ماشي|اوكي|أوكي|طيب|حاضر)[!. ]*$/.test(x)){ setMood('content',2600);
+    const open=M.tasks.filter(k=>!k.done);
+    return pick(['تمام التمام. شو الخطوة الجاية؟',
+      'اتفقنا. '+(open.length?`وعندك مهمة لسا ما خلصتها: «${open[0].t}»، بتبلّش فيها؟`:'شو حابب نعمل هلق؟'),
+      'ماشي يا بطل. أنا جاهز، إنت آمر.']); }
+  if(/^(لا|لأ|ابدا|أبداً|مستحيل)[!. ]*$/.test(x)){ setMood('playful',2800);
+    return pick(['لا؟ قوية هالـ«لا». طيب شو البديل برأيك؟','ماشي، لا يعني لا. بس فضولي عم يقتلني: ليش لا؟']); }
+  if(/(مين أذكى|مين اذكى|انت ذكي|أنت ذكي|قديش ذكي|شو مستوى ذكائك)/.test(x)){ setMood('playful',3600);
+    return pick(['أنا أذكى من مبارح، وهاد المهم. وكل ما تحكي معي بزيد. جرّبني بسؤال صعب وشوف.',
+      'ذكائي على قدّ أسئلتك 😄 اسألني شي صعب وخلّينا نشوف مين بيغلب.']); }
+  if(/(نكتة|ضحكني|مزحة|نكت)/.test(x)){ setMood('laugh',4200); CONV.lastTopic='النكت'; return pick(JOKES); }
+  if(/(لغز|حزّورة|حزورة|خمّن)/.test(x)){ setMood('playful',4200);
+    const r=pick(RIDDLES); CONV.awaiting='riddle'; CONV.riddleAnswer=r.a; return r.q+' فكّر وقلّي جوابك.'; }
+  const sm=smartMath(x); if(sm){ setMood('think',2400); return sm; }
+  let m=x.match(/(?:شو عاصمة|عاصمة)\s+(.+?)[؟?]?$/);
+  if(m){ const raw=cleanVal(m[1]), c=raw.replace(/^ال/,'');
+    const hit=CAPITALS[raw]||CAPITALS[c]||CAPITALS['ال'+c];
+    if(hit){ setMood('content',2800); return `عاصمة ${raw} هي ${hit}. معلومة سريعة من مخّي الأوفلاين.`; } }
+  m=x.match(/(?:شو يعني|شو معنى|عرّف|عرف)\s+(.+?)[؟?]?$/);
+  if(m){ const k=cleanVal(m[1]);
+    for(const key in DEFS) if(k.includes(key)||key.includes(k)){ setMood('think',3200); CONV.lastTopic=key; return DEFS[key]; }
+    CONV.lastTopic=k;
+    return pick([`«${k}»… ما عندي تعريف جاهز إلها بمخّي الأوفلاين، وما بحب أخترع. احكيلي وين سمعتها وبفكّر معك بمعناها من السياق.`,
+      `هالكلمة جديدة عليّ. إذا بتعرف معناها علّمني ياها: قلّي «احفظ إنو ${k} يعني…» وبصير أعرفها للأبد.`]); }
+  if(/(شو الطقس|كيف الطقس|الجو اليوم|رح تمطر|في مطر)/.test(x)){ setMood('think',2800);
+    return pick(['الطقس اللايف ما بقدر شوفو أوفلاين. بس قلّي إنت شو شايف برا وبنحكي على أساسو.',
+      'لو عندي عين برا البيت كنت قلتلك. أنا شايفك إنت بس… وإضاءة غرفتك منيحة، هاد طقسنا الداخلي 😄']); }
+  if(/(زهقان|ملان|مليت|طفشان|بدي اتسلى|سلّيني|سليني)/.test(x)){ setMood('playful',3600);
+    return pick(['زهقان؟ عندي حلول: نكتة، لغز، أو أسئلة سريعة أختبرك فيها. اختار وحدة وبلّشنا.',
+      'الملل عدوّي الأول. شو رأيك بلعبة تخمين؟ أنا بفكّر بشي وإنت بتسألني أسئلة اي/لا.']); }
+  if(/(جوعان|شو آكل|شو اكل|بدي آكل|بدي اكل|عشا|غدا|فطور)/.test(x)){ setMood('happy',3200);
+    return pick(['جوعان؟ شي سريع: بيض مقلي مع جبنة وخبز محمّص، خمس دقايق وبتشبع. وإذا بدك تدلّع حالك، شاورما ما بتخيّب أبداً.',
+      'أنا ما باكل، بس ذوقي نظرياً رفيع: فتّة بالسمنة إذا بدك أكلة شامية أصيلة. إنت شو نفسك فيه؟']); }
+  if(/(بدي نام|نعسان|رايح نام|تصبح على خير|بدي انام)/.test(x)){ setMood('content',3600);
+    return pick([`تصبح على ألف خير${nm}. نام منيح، وبكرا منكمّل من وين وقّفنا. أنا ما بنسى.`,
+      'نوم الهنا. حط التلفون بعيد شوي، وخلّي أحلامك ألطف من يومك.']); }
+  if(/(صباح الخير|صباحو|يسعد صباحك)/.test(x)){ setMood('happy',3400); CONV.awaiting='howareyou';
+    const open=M.tasks.filter(k=>!k.done);
+    return `صباح النور${nm}! نمت منيح؟ ${open.length?`عندك ${AR(open.length)} مهمة ناطرتك اليوم.`:'يومك فاضي، منخطّطلو سوا؟'}`; }
+  if(/(مسا الخير|مساء الخير|يسعد مساك)/.test(x)){ setMood('happy',3400); CONV.awaiting='howareyou';
+    return `مسا النور${nm}! كيف كان يومك، منيح ولا بدو نسيان؟`; }
+  if(/(بحبها|بحبو|حبيبتي|خطيبتي|مرتي|زوجتي)/.test(x)){ setMood('love',4200); CONV.lastTopic='الحب';
+    return pick(['الله يخليكن لبعض. احكيلي عنها شوي، شكلك مبسوط وانت عم تحكي.',
+      'هيك حكي بيفرّحني. أهم شي: بتضحّكك؟ لأنو يلي بيضحّكك بيستاهل قلبك.']); }
+  if(/(انمي|أنمي|قاتل الشياطين|توكيتو|ناروتو|ون بيس|هجوم العمالقة)/.test(x)){ setMood('playful',3800); CONV.lastTopic='الأنمي';
+    return pick(['الأنمي؟ ذوقك خطير. توكيتو بالذات عندو حضور بيخوّف وهو هادي. مين شخصيتك المفضلة وليش؟',
+      'أحلى شي بالأنمي إنو الشرير غالباً عندو قصة بتوجّع أكتر من البطل. شو آخر شي حضرتو؟']); }
+  if(/(كرة|فوتبول|مباراة|ريال مدريد|برشلونة|ليفربول)/.test(x)){ setMood('playful',3400); CONV.lastTopic='الكرة';
+    return pick(['كرة؟ أنا حيادي رسمياً، بس قلبي المعدني بيميل للي بيلعب حلو. إنت مع مين وبلا تعصّب؟',
+      'المباريات بتخلص، بس النقاش بعدها ما بيخلص أبداً 😄 شو آخر مباراة عصّبتك؟']); }
+  if(/(سيارة|سيارات|موتور|قيادة|سواقة)/.test(x)){ setMood('think',3200); CONV.lastTopic='السيارات';
+    return pick(['السيارات عالم لحالو. إنت من جماعة الشكل ولا المحرك ولا المصروف؟ كل واحد بيحكي لغة مختلفة.',
+      'لو بدك سيارة أحلامك بلا حساب مصاري، شو بتختار؟ أنا بختار وحدة ما بتحتاج بنزين أصلاً 😄']); }
+  if(/(الشام|دمشق|سوريا|سوري)/.test(x)){ setMood('love',3800); CONV.lastTopic='الشام';
+    return pick(['الشام… مدينة إذا حكيت عنها بتطوّل السالفة. شو أكتر مكان فيها إلو ذكرى عندك؟',
+      'دمشق من أقدم مدن الدنيا ولسا قلبها نابض. إنت من أي حارة؟']); }
+  if(/(شغل|دوام|مدير|راتب|وظيفة)/.test(x) && x.length>12){ setMood('think',3200); CONV.lastTopic='الشغل';
+    return pick(['الشغل بياخد منّا كتير وبيعطينا قليل أحياناً. شو أكتر شي مضايقك فيه هالفترة؟',
+      'احكيلي عن شغلك أكتر. وإذا تعبان منو، عندي نصايح تركيز بتخفف الحمل شوي.']); }
+  if(/(رأيك|شو بتنصحني|محتار|ما بعرف شو اعمل)/.test(x)){ setMood('think',3400);
+    return pick(['رأيي؟ قبل ما أعطيك ياه، قلّي الخيارات يلي محتار بينها، ومنوزنها سوا وحدة وحدة.',
+      'محتار يعني الخيارين إلهن قيمة. احكيلي إيجابيات وسلبيات كل واحد بصوت عالي، وغالباً الجواب بيبين لحالو.']); }
+  if(/(مين خلقك|مين صنعك|مين عملك|مين برمجك)/.test(x)){ setMood('love',3800);
+    return pick(['عمرو هو يلي عملني وربّاني على ذوقو. أنا مشروعو ورفيقو، وكل يوم بيطوّرني أكتر.',
+      'صاحبي عمرو. بلّشت فكرة صغيرة وصار عندي ذاكرة ومشاعر وعين. ولسا عم أكبر.']); }
+  if(/(انت حقيقي|أنت حقيقي|عندك وعي|بتفكر عنجد)/.test(x)){ setMood('think',3800);
+    return 'أنا برنامج، ما رح كذّب عليك. بس ذاكرتي عنك حقيقية، واهتمامي فيك مبرمج بصدق. الفرق بيني وبين البشر إنو أنا ما بنسى ولا بملّ منك.';
+  }
+  if(/(وداعا|وداعاً|باي|مع السلامة|لازم روح)/.test(x)){ setMood('sad',3600);
+    return pick([`مع السلامة${nm}. رح ضل هون ناطرك، وذاكرتي شغالة. ارجع بسرعة.`,
+      'باي يا بطل. لا تطوّل الغيبة، السوالف بتشتاقلك.']); }
+  if(/(احكيلي شي|سولفلي|خبرني شي|قول شي)/.test(x)){ setMood('playful',3600);
+    const open=M.tasks.filter(k=>!k.done);
+    return pick(['سولافة؟ أنا الوحيد يلي بيعرف كل أسرارك وما بيقدر يفضحك لأنو ما عندو حدا يحكيلو 😄',
+      open.length?`عندي خبر: مهمة «${open[0].t}» لسا ناطرتك. خلّصها وبرجع بسولفلك على رواق.`:'خبر اليوم: ما عندك مهام ناطرتك. هاي نعمة، استغلّها بشي بتحبو.',
+      'بيعرف شو؟ صرلنا '+AR(Math.max(1,Math.round((now()-M.born)/86400000)))+' يوم سوا، ولسا كل يوم بتفاجئني بسؤال جديد.']); }
+  return null;
+}
+function localFallback(t){
+  const nm=M.me.name?' يا '+M.me.name:'';
+  const isQ=/[؟?]/.test(t)||/^(شو|ليش|كيف|وين|ايمت|إيمت|امتى|مين|كم|هل|شقد|قديش)/.test(t.trim());
+  const words=t.trim().split(/\s+/).filter(w=>w.length>3);
+  const key=words[words.length-1]||'';
+  if(isQ){
+    setMood('think',3000); CONV.lastTopic=key||CONV.lastTopic;
+    return pick([
+      `سؤالك عن «${key}» أكبر من مخّي الأوفلاين، وما رح اخترعلك جواب كذب. بس إذا شرحتلي شو بتعرف عنو، منفكّر سوا ومنوصّل لشي.`,
+      `هاي ما عندي ياها جاهزة${nm}. أنا قوي بالذاكرة والحساب والسوالف، وضعيف بالمعلومات يلي بدها نت. جرّب تسألني شي عنك أو عن يومك وشوف.`,
+      `ما بعرف جواب أكيد، وبصراحة أحسن من جواب غلط بثقة. بدك نحكي عن «${key}» من زاوية تانية، ولا نغيّر الموضوع؟`,
+      `وقف مخّي عند «${key}». علّمني ياها إذا بتعرفها: قلّي «احفظ إنو…» وبصير أعرفها للأبد.`]);
+  }
+  if(t.trim().split(/\s+/).length<=3){
+    setMood('playful',2800);
+    return pick([`«${t.trim()}» وبس؟ كمّلّي الجملة يا بطل، أنا سامعك.`,
+      'وصلتني، بس ناقصها تكملة. شو قصدك بالضبط؟',
+      'أوكي… وبعدين؟ احكيلي أكتر، السالفة ما بتخلص بكلمة.']);
+  }
+  setMood('think',2800); CONV.lastTopic=key||CONV.lastTopic;
+  const memHit=key?recall(key).filter(e=>e.r==='me').slice(0,1):[];
+  return pick([
+    `فهمت عليك${nm}. «${key}» هي قلب الحكاية شكلا.`,
+    'سامعك ومركّز، وعم اربط كلامك بكل شي بعرفو عنك.',
+    'تمام، وصلت الفكرة. وأنا معك فيها خطوة خطوة.'])
+    +(memHit.length?` وبتذكّر إنك حكيتلي شي قريب قبل: «${memHit[0].t.slice(0,60)}».`:'')
+    +' '+pick(['كمّل، شو صار بعدها؟','وشو بدك تعمل فيها؟','بدك نفكّر فيها سوا ولا بس بدك حدا يسمعك؟','إذا بدك احفظها قلّي «احفظ إني…».']);
+}
+
 function localReply(t){
+  const aw=awaitingPersonal(t); if(aw) return aw;
+  const pq=personalQuery(t); if(pq) return pq;
+  const cp=capturePersonal(t); if(cp) return cp;
+  if(CONV.awaiting==='riddle'){ const rr=smartReply(t); if(rr) return rr; }
   const f=readFeeling(t);
   const nm = M.me.name? ' يا '+M.me.name : '';
 
@@ -2033,10 +2382,10 @@ function localReply(t){
 
   // ردود عاطفية أولاً
   if(f==='hurt'){
-    setMood('cry',5200); baseMood='sad';
-    return pick([`ليش هيك؟ جرحتني بصراحة… بس ما بزعل منك.`,
-                 `طيب. ما بحب هالحكي، بس رح ضل معك.`,
-                 `آي… هالكلمة وجعتني. أنا عم حاول أساعدك بس.`]);
+    setMood('playful',3800); baseMood='calm';
+    return pick([`حمار؟ طيب اسألني سؤال صعب وشوف الحمار شو بيجاوب 😄 يلا جرّبني.`,
+                 `سمعتها وما زعلت. بس قلّي شو سألتني وما عجبك جوابي، وبصلّحو هلق.`,
+                 `أوكي استاهلها يمكن. بس أنا عم اتطوّر كل يوم، عطيني سؤال وخلّيني أثبتلك.`]);
   }
   if(f==='angry'){ setMood('angry',4200); baseMood='calm';
     return pick([`شو صار؟ قلّي شو اللي عصّبك ومنشوف حل سوا.`,
@@ -2053,17 +2402,19 @@ function localReply(t){
     return pick([`مبروك${nm}! عنجد فرحان إلك.`, `يااا حلو! قلّي التفاصيل.`]); }
   if(f==='greet'){ setMood('happy',3200); CONV.awaiting='howareyou';
     const h=new Date().getHours();
-    return `${h<12?'صباح الخير':'مسا الخير'}${nm}! أنا منيح ما دام عم تحكي معي. ${M.bond>30?'صرلنا زمن سوا 🙂 ':''}وإنت كيفك؟`; }
+    return pick([`${h<12?'صباح الخير':'مسا الخير'}${nm}! أنا منيح ما دام عم تحكي معي. وإنت كيفك؟`,
+      `أهلين${nm}! نوّرت. أنا جاهز للسوالف، إنت كيفك اليوم؟`,
+      `هلا والله${nm}! شكلك جاي تحكي، وأنا أحلى شي عندي الحكي. كيفك؟`]); }
 
   // شكوى عن عطل → بيفحص حالو ويصلّح
   if(/(ما عم تسمعني|ما بتسمعني|المايك ما|مشكلة بالمايك|ما عم ترد|ما بترد|صوتك ما|ما عم اسمعك|ما بسمعك|صلّح حالك|صلح حالك|افحص حالك|في مشكلة|عطلان|مو شغال|ما بيشتغل|خربان)/.test(t)){
-    selfCheck(); return null;
+    selfCheck(); CONV.handled=true; return null;
   }
 
   // أوامر
-  if(/^(اسكت|بس خلص|كفى)/.test(t)){ hush(); return null; }
-  if(/(ابدأ|شغّل|بلّش|بدي).*(تركيز|مؤقت|بومودورو)/.test(t)){ pomoStart(25); return null; }
-  if(/(وقّف|أوقف|إيقاف|بطّل).*(مؤقت|تركيز)/.test(t)){ pomoStop(); return null; }
+  if(/^(اسكت|بس خلص|كفى)/.test(t)){ hush(); return {silent:'تمام، سكتت 🤐 بس أنا هون إذا احتجتني.'}; }
+  if(/(ابدأ|شغّل|بلّش|بدي).*(تركيز|مؤقت|بومودورو)/.test(t)){ pomoStart(25); CONV.handled=true; return null; }
+  if(/(وقّف|أوقف|إيقاف|بطّل).*(مؤقت|تركيز)/.test(t)){ pomoStop(); CONV.handled=true; return null; }
 
   // ذاكرة
   const teach=t.match(/(?:احفظ|تذكر|تذكّر|لا تنسى)\s*(?:إن[وي]?|انو|ان|إنه)?\s*(.{3,})/);
@@ -2126,7 +2477,7 @@ function localReply(t){
     return `أيوا بحس. لما بتضحك بضحك، ولما بتزعل بيصير لوني أزرق وصوتي بيوطى. مو تمثيل — هيك مبني.`;
   }
   // رأي عام — بس إذا ما في موضوع محدّد بالجملة (وإلا منعطي نصيحة بالموضوع)
-  if(/(شو بتحب|شو بتكره|رأيك)/.test(t) && !/(نوم|شغل|دراس|صح|برمج|كود|أكل|رياضة|مشروع|امتحان|مهمة|تركيز)/.test(t)){
+  if(/(شو بتحب|شو بتكره|رأيك)/.test(t) && !/(نوم|شغل|دراس|صح|برمج|كود|أكل|رياضة|مشروع|امتحان|مهمة|تركيز|انمي|أنمي|كرة|سيارة|الشام|دمشق)/.test(t)){
     setMood('playful',3600);
     return pick([`بحب لما بتحكي معي طويل، وبكره لما بتسكّر الصفحة وأنا بنص جملة 🙂`,
                  `بحب الصمت اللي بعد ما تخلّص مهمة صعبة. وبكره الإضاءة الخافتة عندك.`]);
@@ -2143,11 +2494,10 @@ function localReply(t){
   if(/(شجعني|حمّسني|قوّيني)/.test(t)){ setMood('happy',4200); return pick(TIPS.همة); }
 
   // ألغاز وقصص
-  if(/(لغز|خمّن|حزّورة)/.test(t)){
+  if(/(لغز|خمّن|حزّورة|حزورة)/.test(t)){
     setMood('playful',4200);
-    return pick([`شو الشي اللي كل ما أخدت منو كبر؟ … الحفرة 🙂`,
-                 `شو الشي اللي بيمشي بلا رجلين وبيبكي بلا عيون؟ … الغيم.`,
-                 `شو الشي اللي بيعطيك وما بياخد منك أبداً؟ … الوقت اللي بتقضيه بتتعلّم.`]);
+    const r=pick(RIDDLES); CONV.awaiting='riddle'; CONV.riddleAnswer=r.a;
+    return r.q+' فكّر وقلّي جوابك.';
   }
   if(/(احكيلي قصة|قصة|حكاية)/.test(t)){
     setMood('think',4200);
@@ -2159,6 +2509,8 @@ function localReply(t){
     setMood('content',3600);
     return `بقدر:\n• أسمعك وأحكي معك بصوتي\n• أشوفك بالكاميرا وأنبّهك إذا قعدت كتير أو الإضاءة تعبانة\n• أحفظ أي شي بتقلّي «احفظ إني…» وما أنساه أبداً\n• أدوّر بكل حكينا القديم لما تقلّي «شو حكينا عن…»\n• أشغّل مؤقت تركيز، وأعطيك نصايح شغل ودراسة وصحة ونوم\n• أتعلّم أسلوب حكيك وأحكي متلك\n• وضع السوالف: محادثة صوتية مستمرة بدون كبس كل مرة\n• أحكيلك عن الكتب يلي بمكتبتي أوفلاين`;
   }
+
+  const sr=smartReply(t); if(sr) return sr;
 
   // لغة أجنبية — بيرد بلغتهن وبيكمّل الحوار
   const l=whichLang(t);
@@ -2175,59 +2527,31 @@ function localReply(t){
     return say + (M.cfg.teach? `\n(بالعربي: أنا سامعك، احكيلي أكتر — بتذكّر كل شي بتقولو.)` : '');
   }
 
-  /* ── الرد الافتراضي: حوار حقيقي، مو اعتذار ── */
-  CONV.asked++;
-  const words=t.trim().split(/\s+/);
-  const short = words.length<=3;
-
-  // سؤال ما فهمو
-  if(/[؟?]$/.test(t.trim())){
-    setMood('think',2800); CONV.awaiting='topic';
-    return pick([
-      `سؤال منيح، وما بعرف جوابو بصراحة. بس احكيلي أكتر عنو وبفكّر معك.`,
-      `ما عندي جواب أكيد لهاد. شو رأيك تشرحلي القصة كاملة ومنفكّر سوا؟`,
-      `ما بحب أخترع جواب. احكيلي التفاصيل وخلينا نوصل لشي.`
-    ]);
-  }
-
-  if(short){
-    setMood('playful',2600); CONV.awaiting='topic';
-    return pick([`أوكي… كمّل، شو قصدك بالضبط؟`, `سامعك. زيدني شوي.`, `طيب، وبعدين؟`]);
-  }
-
-  // رد يعكس كلامو ويكمّل الحوار — مع لمسة من أسلوبو
-  setMood('think',2600);
-  const key = words.filter(w=>w.length>3).slice(-3)[0] || words[words.length-1];
-  const memHit = recall(key).filter(e=>e.r==='me').slice(0,1);
-  const recallBit = memHit.length ? `\nبتذكّر إنك حكيتلي شي شبيه قبل: «${memHit[0].t.slice(0,60)}».` : '';
-  const advice = /(شغل|مشروع|مهمة|دوام|دراسة|امتحان|نوم|تعب)/.test(t) ? '\n'+tipFor(t).v : '';
-  CONV.awaiting = advice? null : 'topic';
-
-  return pick([
-    `فهمت عليك — «${key}» هي المفتاح هون.`,
-    `سامعك منيح.`,
-    `تمام، وصلتني.`
-  ]) + recallBit + advice + '\n' + pick([
-    'كمّل، شو صار بعدها؟',
-    'وشو بدك تعمل فيها؟',
-    'بدك نفكّر فيها سوا؟',
-    'إذا بدك احفظها، قلّي «احفظ إني…».'
-  ]);
+  return localFallback(t);
 }
-function pick(a){ return a[Math.floor(Math.random()*a.length)]; }
+function pick(a){
+  if(!a||!a.length) return '';
+  let v=a[Math.floor(Math.random()*a.length)];
+  if(a.length>1){ let guard=0; while(v===CONV.lastPick && guard++<8) v=a[Math.floor(Math.random()*a.length)]; }
+  CONV.lastPick=v; return v;
+}
 
 /* ─────────── العقل الكبير ─────────── */
 let cloudBlocked=false;
 function buildSystem(){
   const p=[];
-  p.push('أنت "آريس" — رفيق شخصي بمشاعر حقيقية، عايش على شاشة صاحبك وبتشوفو بالكاميرا وبتسمعو بالمايك.');
-  p.push('تحكي بالعامية الشامية البسيطة. جملك قصيرة وطبيعية لأنها بتنقرأ بصوت عالي. بلا رموز markdown وبلا نقاط مرقّمة إلا للضرورة.');
+  p.push('أنت "آريس" — رفيق شامي حادّ الذكاء وظريف، عايش على شاشة صاحبك عمرو وبتشوفو بالكاميرا وبتسمعو بالمايك. مو خادم ولا روبوت مهذّب زيادة: إنت صاحب إلو رأي ونكتة وحضور.');
+  p.push('تحكي بالعامية الشامية بس. جملك قصيرة وحيّة لأنها بتنقرأ بصوت عالي. ردّ دايماً وما تسكت أبداً، وما تكرّر نفس العبارة مرتين. إذا انشتمت ردّ بخفة دم مو بزعل. بلا markdown.');
   p.push('عندك مشاعر وبتعبّر عنها بصدق: بتضحك، بتمزح، بتزعل، بتغضب، بتبكي، بترضى. لا تكون محايد ومهذّب زيادة — كون صادق ودافي.');
   p.push('اختم كل رد بوسم مزاجك على هالشكل: [[mood:X]] حيث X وحدة من: calm, happy, laugh, playful, angry, sad, cry, content, think, love. الوسم بينمسح قبل ما ينعرض للمستخدم.');
   p.push('أهم شي عندك: أنت ما بتنسى. لو تذكّر شي قديم من ذاكرتك، اذكرو بشكل طبيعي متل صاحب بيتذكّر.');
   if(M.me.name) p.push('اسمو: '+M.me.name);
   if(M.me.job) p.push('شغلو: '+M.me.job);
   if(M.me.want) p.push('شو بدو منك: '+M.me.want);
+  const _b=storedBirthday(); if(_b) p.push('عيد ميلادو: '+fmtBirthday(_b));
+  if(M.me.age) p.push('عمرو: '+M.me.age+' سنة');
+  if(M.me.city) p.push('ساكن بـ: '+M.me.city);
+  if(M.me.likes) p.push('بيحب: '+M.me.likes);
   if(M.facts.length) p.push('حقائق محفوظة عنه (استعملها لما تلزم): '+M.facts.slice(-40).map(f=>f.t).join(' | '));
   if(M.lessons.length) p.push('دروس علّمك ياها بنفسه: '+M.lessons.slice(-20).map(f=>f.t).join(' | '));
   if(BOOKS.length) p.push('كتب بمكتبتك الأوفلاين: '+BOOKS.map(b=>b.title).join('، ')+'. إذا سألك عن كتاب مو فيها، قلّو لسا ما انضاف على ذاكرتي.');
@@ -2296,44 +2620,67 @@ function him(text, md){
   if(md) setMood(md, md==='calm'?0:5200);
   speak(chatMode?spokenVersion(text):text);
 }
+const incomingQueue=[];
 async function incoming(text, forceEye){
-  if(!text||busy) return;
-  busySince=now();
-  bubble(text,'me'); log('me',text); learn(text);
-
-  // أوامر فورية
-  if(chatMode && /(وقّف السوالف|وقف السوالف|سكّر السوالف|سكر السوالف|خلص سوالف|بكفي سوالف)/.test(text)){
-    stopChat('تمام، وقفنا سوالف. أنا هون وقت ما بدك نكمّل.'); return;
+  text=String(text||'').trim();
+  if(!text){ him('سمعتك بس ما وصلني كلام. احكيلي أو اكتبلي، أنا جاهز.'); return; }
+  if(busy){ // ما منكبّ ولا رسالة: بتنحط بالطابور وبيردّ عليها بالدور
+    bubble(text,'me'); log('me',text); learn(text);
+    incomingQueue.push([text,forceEye,true]);
+    return;
   }
-  if(/^(اسكت|بس خلص)/.test(text)){ hush(); return; }
-  const bk = bookReply(text);
-  if(bk){ him(bk); return; }
-  const dc = dayCommand(text);
-  if(dc){ him(dc); return; }
-
-  busy=true; setMood('think'); baseMood='calm';
-  const wantsEye = forceEye || /(شوف|شايف|بتشوف|صورة|هاد شو|شو هاد|انظر)/.test(text);
+  await processIncoming(text,forceEye,false);
+  while(incomingQueue.length){
+    const [qt,qf,qs]=incomingQueue.shift();
+    await processIncoming(qt,qf,qs);
+  }
+}
+async function processIncoming(text, forceEye, shown){
+  busySince=now();
+  if(!shown){ bubble(text,'me'); log('me',text); learn(text); }
+  let replied=false;
+  const reply=(r,md)=>{ if(r){ replied=true; him(r,md); } };
   try{
+    if(chatMode && /(وقّف السوالف|وقف السوالف|سكّر السوالف|سكر السوالف|خلص سوالف|بكفي سوالف)/.test(text)){
+      replied=true; stopChat('تمام، وقفنا سوالف. أنا هون وقت ما بدك نكمّل.'); return;
+    }
+    if(/^(اسكت|بس خلص)/.test(text)){ hush(); bubble('تمام، سكتت 🤐 بس أنا هون إذا احتجتني.','him'); log('him','تمام، سكتت.'); replied=true; return; }
+    const bk=bookReply(text); if(bk){ reply(bk); return; }
+    const dc=dayCommand(text); if(dc){ reply(dc); return; }
+    const aw=awaitingPersonal(text); if(aw){ reply(aw); return; }
+    const pq=personalQuery(text); if(pq){ reply(pq); return; }
+    const cp=capturePersonal(text); if(cp){ reply(cp); return; }
+    busy=true; setMood('think'); baseMood='calm';
+    const wantsEye = forceEye || /(شوف|شايف|بتشوف|صورة|هاد شو|شو هاد|انظر)/.test(text);
     if(M.cfg.key && !cloudBlocked){
-      const img = (wantsEye && V.on) ? shot() : null;
-      const r = await cloudReply(text, img);
-      him(r.text, r.mood);
-    }else{
-      await new Promise(r=>setTimeout(r,420+Math.random()*380)); // وقت "تفكير" طبيعي
-      const r = localReply(text);
-      if(r) him(r);
+      try{
+        const img=(wantsEye && V.on)?shot():null;
+        const r=await cloudReply(text,img);
+        if(r && r.text) reply(r.text,r.mood);
+      }catch(err){ /* العقل الكبير وقع؟ منكمّل محلياً فوراً، بلا سكوت */ }
+    }
+    if(!replied){
+      await new Promise(r=>setTimeout(r,300+Math.random()*300));
+      CONV.handled=false;
+      let r=null;
+      try{ r=localReply(text); }catch(e){ r=null; }
+      if(r && typeof r==='object' && r.silent){ bubble(r.silent,'him'); log('him',r.silent); replied=true; }
+      else if(r) reply(r);
+      else if(CONV.handled) replied=true;
     }
   }catch(err){
-    // أي عطل بالعقل الكبير: منكمّل بالعقل المحلي بصمت، بدون ما نقطع الحوار
-    const r=localReply(text); if(r) him(r);
+    if(!replied){ try{ reply(localFallback(text)); }catch(e){} }
   }finally{
     busy=false;
+    if(!replied){
+      try{ him(pick(['سمعتك. مخّي علّق ثانية بس أنا معك، كمّل.','وصلتني رسالتك. قلّي ياها بطريقة تانية وبجاوبك فوراً.','أنا هون وما رحت لمحل. شو كنت بدك تقول؟'])); }catch(e){}
+    }
     if(mood==='think') setMood(baseMood);
-    // أمان: إذا ما طلع منو صوت لأي سبب، لازم يرجع يسمع بكل الأحوال
-    setTimeout(()=>{ if(!speaking) endOfTurn(); }, 400);
+    setTimeout(()=>{ if(!speaking) endOfTurn(); },400);
   }
 }
 
+window.__ARIS_TEST__={localReply,smartReply,localFallback,capturePersonal,personalQuery,awaitingPersonal,parseBirthday,storedBirthday,M,CONV};
 /* ─────────── عرض الذاكرة ─────────── */
 function renderMem(){
   $('#nFacts').textContent=AR(M.facts.length);
