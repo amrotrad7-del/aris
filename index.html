@@ -521,6 +521,16 @@ details.adv[open] summary::before{content:"▾ "}
 .moodday{background:var(--bay);border:1px solid var(--line);border-radius:var(--r-s);padding:7px 10px;font-size:12.5px;color:var(--txt-dim);text-align:center}
 .moodday b{display:block;color:var(--txt);font-size:14px}
 .daynum{width:92px;flex:none}
+/* إشعار التحديث الهوائي */
+.updbanner{position:fixed;top:14px;left:50%;transform:translateX(-50%) translateY(-16px);z-index:120;width:min(480px,92vw);
+ background:var(--panel-2);border:1.5px solid var(--mood);border-radius:var(--r-l);padding:16px 18px;color:var(--txt);
+ box-shadow:0 18px 50px rgba(0,0,0,.55),0 0 30px rgba(var(--mood-glow),.35);opacity:0;pointer-events:none;transition:var(--dur);text-align:center}
+.updbanner[data-on="1"]{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
+.updbanner h3{font-size:17px;margin-bottom:4px}
+.updbanner p{font-size:13.5px;color:var(--txt-dim);margin-bottom:12px;overflow-wrap:anywhere}
+.updbanner .row{display:flex;gap:9px;justify-content:center}
+.verline{font-size:12px;color:var(--txt-faint);text-align:center;font-family:var(--mono)}
+
 </style>
 
 <div class="shell">
@@ -848,6 +858,7 @@ details.adv[open] summary::before{content:"▾ "}
         </div>
 
         <hr class="rule">
+        <div class="verline" id="verLine">نسخة آريس</div>
         <div class="line">
           <button class="btn sm" id="bWipe">امسح كل شي</button>
         </div>
@@ -857,9 +868,26 @@ details.adv[open] summary::before{content:"▾ "}
 </div>
 
 <div class="flash" id="flash"></div>
+<div class="updbanner" id="updBanner" data-on="0" role="alert">
+  <h3>🔄 وصل تحديث جديد لآريس</h3>
+  <p id="updNotes"></p>
+  <div class="row">
+    <button class="btn key" id="bUpdNow">حدّث هلق</button>
+    <button class="btn ghost" id="bUpdLater">بعدين</button>
+  </div>
+</div>
 
 <script>
 "use strict";
+/* ════════════════════════════════════════════════════════════
+   خطوات نشر تحديث جديد لآريس (تحديث هوائي):
+   ١) غيّر ARIS_VERSION تحت لرقم جديد (متل 2026.12.21-1)
+   ٢) غيّر "version" و"notes" بملف version.json لنفس الرقم ووصف التحديث
+   ٣) غيّر اسم الكاش بملف sw.js (aris-v4 ← aris-v5 ...)
+   ٤) ادفع الملفات التلاتة سوا على الغيت هاب
+   هيك بيوصلو إشعار «وصل تحديث جديد» جوّا التطبيق لحالو.
+   ════════════════════════════════════════════════════════════ */
+const ARIS_VERSION='2026.12.20-1';
 /* ════════════════════════════════════════════════════════════
    آريس — رفيق بمشاعر وذاكرة دائمة
    ════════════════════════════════════════════════════════════ */
@@ -2530,6 +2558,53 @@ $('#bPerm').onclick=async()=>{
 if('serviceWorker' in navigator && !inFrame() && location.protocol!=='file:'){
   addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
 }
+
+
+/* ─────────── التحديث الهوائي ─────────── */
+let updDismissed=false, updShown=false;
+function showUpdate(notes){
+  if(updDismissed||updShown) return;
+  updShown=true;
+  const n=$('#updNotes'); if(n) n.textContent=notes||'في نسخة أجدد جاهزة، حدّث لتوصلك.';
+  const b=$('#updBanner'); if(b) b.dataset.on='1';
+  try{ setMood('happy',4200); }catch(e){}
+}
+async function checkUpdate(){
+  if(updDismissed||updShown) return;
+  try{
+    const r=await fetch('./version.json?t='+Date.now(),{cache:'no-store'});
+    if(!r.ok) return;
+    const v=await r.json();
+    if(v && v.version && v.version!==ARIS_VERSION) showUpdate(v.notes);
+  }catch(e){ /* أوفلاين: سكوت */ }
+}
+$('#bUpdLater').onclick=()=>{ updDismissed=true; $('#updBanner').dataset.on='0'; };
+$('#bUpdNow').onclick=async()=>{
+  $('#bUpdNow').textContent='عم حدّث…';
+  try{
+    if('caches' in window){ const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); }
+    if('serviceWorker' in navigator){
+      const rs=await navigator.serviceWorker.getRegistrations();
+      await Promise.all(rs.map(async x=>{ try{ await x.update(); }catch(e){} if(x.waiting) x.waiting.postMessage({type:'SKIP_WAITING'}); }));
+    }
+  }catch(e){}
+  setTimeout(()=>location.reload(),350);
+};
+setTimeout(checkUpdate,3000);
+setInterval(checkUpdate,30*60*1000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) checkUpdate(); });
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.getRegistration().then(reg=>{
+    if(!reg) return;
+    reg.addEventListener('updatefound',()=>{
+      const nw=reg.installing; if(!nw) return;
+      nw.addEventListener('statechange',()=>{
+        if(nw.state==='installed' && navigator.serviceWorker.controller) checkUpdate();
+      });
+    });
+  }).catch(()=>{});
+}
+(function(){ const v=$('#verLine'); if(v) v.textContent='نسخة آريس '+ARIS_VERSION; })();
 
 /* ─────────── الإقلاع ─────────── */
 (function boot(){

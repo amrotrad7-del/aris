@@ -1,5 +1,5 @@
-﻿/* آريس — عامل الخدمة: بيخلي التطبيق يشتغل بدون إنترنت */
-const CACHE = 'aris-v3';
+/* آريس — عامل الخدمة: بيخلي التطبيق يشتغل بدون إنترنت */
+const CACHE = 'aris-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -27,9 +27,19 @@ self.addEventListener('activate', e => {
   );
 });
 
+self.addEventListener('message', e => {
+  if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
+
+  // ملف النسخة: شبكة فقط، ممنوع ينخدم من الكاش أبداً (حتى يعرف التحديث)
+  if (new URL(req.url).pathname.endsWith('/version.json')) {
+    e.respondWith(fetch(req, {cache:'no-store'}));
+    return;
+  }
 
   // لا نتدخّل بطلبات غير نفس الأصل (مثل نداء واجهة Anthropic)
   if (new URL(req.url).origin !== self.location.origin) return;
