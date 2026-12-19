@@ -378,6 +378,15 @@ body{
   position:absolute; bottom:16px; inset-inline:0; z-index:5;
   display:flex; gap:9px; justify-content:center; flex-wrap:wrap; padding-inline:12px;
 }
+/* زر تحميل البرنامج — واضح عالشاشة الرئيسية */
+.btn.dlbtn{
+  font-size:15.5px; font-weight:700; padding:13px 22px; border-radius:999px;
+  box-shadow:0 8px 26px rgba(var(--mood-glow),.45);
+  animation:dlpulse 2.2s ease-in-out infinite;
+}
+@keyframes dlpulse{0%,100%{box-shadow:0 8px 26px rgba(var(--mood-glow),.35)}50%{box-shadow:0 8px 34px rgba(var(--mood-glow),.65)}}
+.btn.dlbtn:disabled{animation:none;box-shadow:none}
+@media (prefers-reduced-motion: reduce){ .btn.dlbtn{animation:none} }
 
 /* ============================================================
    الكونسول
@@ -628,6 +637,7 @@ details.adv[open] summary::before{content:"▾ "}
     <div class="hearline" id="hearLine" data-on="0"></div>
 
     <div class="baytools">
+      <button class="btn key dlbtn" id="bDownload" title="نزّل آريس كتطبيق على تلفونك">📲 حمّل آريس على تلفونك</button>
       <button class="btn key ghost" id="bMic">🎙️ كلّمني</button>
       <button class="btn key ghost" id="bChat" title="محادثة صوتية مستمرة بدون ما تكبس كل مرة">🗣️ وضع السوالف</button>
       <button class="btn ghost" id="bUnlock" hidden>🔊 شغّل صوتي</button>
@@ -852,7 +862,7 @@ details.adv[open] summary::before{content:"▾ "}
         <hr class="rule">
         <div class="sect">ثبّتو كتطبيق</div>
         <div class="line">
-          <button class="btn key" id="bInstall" hidden>📲 ثبّت آريس كتطبيق</button>
+          <button class="btn key" id="bInstall">📲 حمّل آريس كتطبيق</button>
           <button class="btn sm" id="bPerm">🎙️ افحص الكاميرا والمايك</button>
         </div>
         <div class="tip" id="installTip">
@@ -879,6 +889,13 @@ details.adv[open] summary::before{content:"▾ "}
     <button class="btn ghost" id="bUpdLater">بعدين</button>
   </div>
 </div>
+<div class="updbanner" id="instBanner" data-on="0" role="alert">
+  <h3>📲 حمّل آريس على تلفونك</h3>
+  <p id="instSteps"></p>
+  <div class="row">
+    <button class="btn key" id="bInstOk">فهمت، يلا</button>
+  </div>
+</div>
 
 <script>
 "use strict";
@@ -890,7 +907,7 @@ details.adv[open] summary::before{content:"▾ "}
    ٤) ادفع الملفات التلاتة سوا على الغيت هاب
    هيك بيوصلو إشعار «وصل تحديث جديد» جوّا التطبيق لحالو.
    ════════════════════════════════════════════════════════════ */
-const ARIS_VERSION='2026.12.20-2';
+const ARIS_VERSION='2026.12.20-3';
 /* ════════════════════════════════════════════════════════════
    آريس — رفيق بمشاعر وذاكرة دائمة
    ════════════════════════════════════════════════════════════ */
@@ -2655,19 +2672,68 @@ function fillForm(){
   apiTip();
 }
 
-/* ─────────── التثبيت كتطبيق + العمل بدون إنترنت ─────────── */
-let installPrompt=null;
+/* ─────────── تحميل/تثبيت البرنامج + العمل بدون إنترنت ─────────── */
+let installPrompt=null, appInstalled=false;
+function isStandalone(){
+  try{
+    return matchMedia('(display-mode: standalone)').matches
+        || matchMedia('(display-mode: fullscreen)').matches
+        || navigator.standalone===true;
+  }catch(e){ return false; }
+}
+function platformKind(){
+  const ua=navigator.userAgent||'';
+  if(/iphone|ipad|ipod/i.test(ua) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1)) return 'ios';
+  if(/android/i.test(ua)) return 'android';
+  return 'desktop';
+}
+function refreshInstallUI(){
+  const done = appInstalled || isStandalone();
+  const dl=$('#bDownload'), st=$('#bInstall');
+  if(dl){
+    dl.disabled=done;
+    dl.textContent = done ? 'آريس مثبّت عندك ✓' : '📲 حمّل آريس على تلفونك';
+  }
+  if(st){ st.hidden=done; }
+}
+function showInstallSteps(){
+  const k=platformKind();
+  const txt = k==='ios'
+    ? 'على الآيفون: اكبس زر المشاركة ⬆️ تحت بسفاري، وبعدين نزّل واختار «إضافة إلى الشاشة الرئيسية» واكبس «إضافة». بيصير آريس أيقونة على شاشتك وبيشتغل بدون نت.'
+    : k==='android'
+    ? 'على الأندرويد: اكبس قائمة كروم ⋮ فوق، واختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»، وبعدين «تثبيت». إذا كنت فاتح الرابط من واتساب، افتحو بكروم أول شي. بيصير آريس أيقونة بين تطبيقاتك وبيشتغل بدون نت.'
+    : 'على الكمبيوتر: اكبس أيقونة التثبيت بشريط العنوان، أو قائمة المتصفح ⋮ ← «تثبيت آريس». وإذا بدك ياه على تلفونك، افتح نفس الرابط من تلفونك واكبس زر التحميل هناك.';
+  const p=$('#instSteps'); if(p) p.textContent=txt;
+  const b=$('#instBanner'); if(b) b.dataset.on='1';
+  try{ setMood('happy',3600); }catch(e){}
+}
+async function doInstall(){
+  if(appInstalled || isStandalone()){ refreshInstallUI(); return flash('آريس مثبّت عندك أصلاً ✓'); }
+  if(installPrompt){
+    const pr=installPrompt; installPrompt=null;
+    try{
+      pr.prompt();
+      const choice=await pr.userChoice;
+      if(choice && choice.outcome==='accepted'){ flash('عم ينثبّت ✓ لحظة وبيصير بين تطبيقاتك'); }
+      else { showInstallSteps(); }
+    }catch(e){ showInstallSteps(); }
+    refreshInstallUI();
+    return;
+  }
+  showInstallSteps();
+}
 addEventListener('beforeinstallprompt', e=>{
-  e.preventDefault(); installPrompt=e;
-  const b=$('#bInstall'); if(b) b.hidden=false;
+  e.preventDefault(); installPrompt=e; refreshInstallUI();
 });
-addEventListener('appinstalled', ()=>{ const b=$('#bInstall'); if(b) b.hidden=true; flash('انثبّت ✓ بتلاقيه بين تطبيقاتك'); });
-$('#bInstall').onclick=async()=>{
-  if(!installPrompt) return flash('استعمل قائمة المتصفح ← إضافة إلى الشاشة الرئيسية');
-  installPrompt.prompt();
-  try{ await installPrompt.userChoice; }catch(e){}
-  installPrompt=null; $('#bInstall').hidden=true;
-};
+addEventListener('appinstalled', ()=>{
+  appInstalled=true; installPrompt=null; refreshInstallUI();
+  const b=$('#instBanner'); if(b) b.dataset.on='0';
+  flash('انثبّت ✓ بتلاقيه بين تطبيقاتك');
+});
+$('#bDownload').onclick=doInstall;
+$('#bInstall').onclick=doInstall;
+$('#bInstOk').onclick=()=>{ $('#instBanner').dataset.on='0'; };
+refreshInstallUI();
 $('#bPerm').onclick=async()=>{
   $$('.tab').forEach(x=>x.setAttribute('aria-selected','false'));
   const t=$$('.tab').find(x=>x.dataset.p==='eye'); if(t) t.setAttribute('aria-selected','true');
