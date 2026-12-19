@@ -505,6 +505,22 @@ details.adv[open] summary::before{content:"▾ "}
   box-shadow:0 12px 40px rgba(0,0,0,.5);
 }
 .flash[data-on="1"]{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* يومك: مهام وتذكيرات ومزاج */
+.task{display:flex;gap:10px;align-items:center;background:var(--bay);border:1px solid var(--line);border-radius:var(--r-s);padding:9px 12px;font-size:14px}
+.task input[type=checkbox]{width:19px;height:19px;accent-color:var(--ok);flex-shrink:0;cursor:pointer}
+.task .tt{flex:1;color:var(--txt);overflow-wrap:anywhere}
+.task.done .tt{color:var(--txt-faint);text-decoration:line-through}
+.task .x{background:none;border:0;color:var(--txt-faint);cursor:pointer;font-size:15px;line-height:1;padding:2px 4px}
+.task .x:hover{color:var(--mood)}
+.task .when{font-family:var(--mono);font-size:10.5px;color:var(--warn);white-space:nowrap}
+.moodrow{display:flex;gap:7px;flex-wrap:wrap}
+.moodbtn{flex:1;min-width:56px;padding:10px 4px;font-size:13px}
+.moodbtn[aria-pressed="true"]{border-color:var(--mood);color:var(--txt);background:color-mix(in srgb,var(--mood) 14%,var(--panel-2));font-weight:700}
+.moodhist{display:flex;gap:7px;flex-wrap:wrap}
+.moodday{background:var(--bay);border:1px solid var(--line);border-radius:var(--r-s);padding:7px 10px;font-size:12.5px;color:var(--txt-dim);text-align:center}
+.moodday b{display:block;color:var(--txt);font-size:14px}
+.daynum{width:92px;flex:none}
 </style>
 
 <div class="shell">
@@ -612,6 +628,7 @@ details.adv[open] summary::before{content:"▾ "}
   <section class="console">
     <div class="tabs" role="tablist">
       <button class="tab" role="tab" aria-selected="true" data-p="talk">الحكي</button>
+      <button class="tab" role="tab" aria-selected="false" data-p="day">يومك</button>
       <button class="tab" role="tab" aria-selected="false" data-p="mem">ذاكرتو</button>
       <button class="tab" role="tab" aria-selected="false" data-p="eye">عينو</button>
       <button class="tab" role="tab" aria-selected="false" data-p="set">ضبط</button>
@@ -623,6 +640,53 @@ details.adv[open] summary::before{content:"▾ "}
       <div class="composer">
         <textarea id="say" rows="1" placeholder="احكي معو… (Enter بيبعت)"></textarea>
         <button class="btn key" id="bSend">بعت</button>
+      </div>
+    </div>
+
+    <!-- يومك -->
+    <div class="pane" id="p-day" role="tabpanel">
+      <div class="form">
+        <div class="cards">
+          <div class="card"><div class="k">مهام لسا ما خلصت</div><div class="v" id="nTasks">٠</div></div>
+          <div class="card"><div class="k">تذكيرات جاية</div><div class="v" id="nRems">٠</div></div>
+        </div>
+
+        <div class="sect">مهام اليوم</div>
+        <div class="grp">
+          <div class="line">
+            <input id="taskIn" placeholder="شو عندك اليوم؟ مثلاً: اشتري خبز">
+            <button class="btn key sm" id="bTask">ضيف</button>
+          </div>
+          <div class="tip">أو قلّو بالحكي: «ضيف مهمة اشتري خبز» — وعلّم عليها بس تخلصها، بيفرح فيك.</div>
+          <div class="mem" id="taskList"></div>
+        </div>
+
+        <hr class="rule">
+        <div class="sect">تذكيرات</div>
+        <div class="grp">
+          <div class="line">
+            <input id="remIn" placeholder="ذكّرني بـ… مثلاً: اشرب مي">
+            <input id="remMin" class="daynum" type="number" min="1" max="10080" value="5" aria-label="بعد كم دقيقة">
+            <button class="btn key sm" id="bRem">ذكّرني</button>
+          </div>
+          <div class="tip">الرقم يعني بعد كم دقيقة. أو قلّو بالحكي: «ذكرني بعد ٥ دقايق اشرب مي». بيذكّرك بصوتو هون، وإذا سمحت بالإشعارات بيوصلك إشعار كمان.</div>
+          <div class="line"><button class="btn sm" id="bNotif">🔔 اسمح بالإشعارات</button></div>
+          <div class="mem" id="remList"></div>
+        </div>
+
+        <hr class="rule">
+        <div class="sect">كيفك اليوم؟</div>
+        <div class="grp">
+          <div class="moodrow" id="moodRow">
+            <button class="btn moodbtn" data-mood="مبسوط">😄 مبسوط</button>
+            <button class="btn moodbtn" data-mood="عادي">😐 عادي</button>
+            <button class="btn moodbtn" data-mood="تعبان">😩 تعبان</button>
+            <button class="btn moodbtn" data-mood="زعلان">😢 زعلان</button>
+            <button class="btn moodbtn" data-mood="معصب">😠 معصب</button>
+          </div>
+          <div class="tip">كبسة وحدة باليوم، وبيحفظها آريس وبيتذكّر كيف كان أسبوعك.</div>
+          <div class="moodhist" id="moodHist"></div>
+        </div>
       </div>
     </div>
 
@@ -698,9 +762,11 @@ details.adv[open] summary::before{content:"▾ "}
         <div class="line">
           <button class="btn key" id="bCam">افتح عينو</button>
           <button class="btn sm" id="bShot">📸 شوف وحلّل</button>
+          <button class="btn sm" id="bEmo">🎭 اقرا مشاعري</button>
         </div>
         <div class="cards">
           <div class="card"><div class="k">بيشوفك؟</div><div class="v" id="cSee">—</div></div>
+          <div class="card"><div class="k">شو حاسس؟</div><div class="v" id="cEmo">—</div></div>
           <div class="card"><div class="k">قاعد من</div><div class="v" id="cSit">٠ د</div></div>
           <div class="card"><div class="k">الإضاءة</div><div class="v" id="cLight">—</div></div>
           <div class="card"><div class="k">الحركة</div><div class="v" id="cMove">—</div></div>
@@ -713,6 +779,9 @@ details.adv[open] summary::before{content:"▾ "}
         </div>
         <div class="tip" style="font-size:12px;color:var(--txt-faint)">
           لما عينو تكون مفتوحة، بيلاحظ إذا قاعد من زمان، وإذا الإضاءة تعبانة، وبينبّهك لحالو.
+        </div>
+        <div class="tip" style="font-size:12px;color:var(--txt-faint)">
+          🎭 «اقرا مشاعري» بيخلّيه يفهم تعابير وجهك ويعرف إذا مبسوط أو زعلان أو تعبان. أول مرة بدها نت لتحميل عين المشاعر، وبعدين المتصفح بيحفظها. كل شي بيصير على جهازك، ما بينبعت شي.
         </div>
       </div>
     </div>
@@ -811,6 +880,9 @@ const M = {
   style:{msgs:0,chars:0,words:{},emoji:{},dialect:{},humor:0,questions:0,exclaim:0},
   cfg:{rate:1,pitch:.9,voice:'',lang:'ar-SA',cont:true,speak:true,mood:true,mimic:true,coach:true,teach:true,theme:'',key:''},
   pomo:{day:'',n:0},
+  tasks:[],           // {id,t,done,at}
+  reminders:[],       // {id,t,due,at}
+  moodLog:[],         // {day:'YYYY-MM-DD',mood:'مبسوط'}
   bond:0              // كل رسالة بتزيد الألفة
 };
 
@@ -852,7 +924,8 @@ const MOODS = {
   cry    :{ar:'عم يبكي', c:'#3D9BFF', eye:.55, brow:-26, browOn:1, curve:-.95,open:.45, arm:18,  glow:.6 },
   content:{ar:'راضي',    c:'#35D08A', eye:.42, brow:-4,  browOn:.3,curve:.55, open:0,   arm:-4,  glow:1  },
   think  :{ar:'عم يفكّر', c:'#9B6BFF', eye:.80, brow:8,   browOn:.6,curve:-.12,open:.06, arm:2,   glow:1.1},
-  love   :{ar:'مبسوط فيك',c:'#FF4D7A',eye:.35, brow:-8,  browOn:.35,curve:.95,open:.12, arm:-14, glow:1.4}
+  love   :{ar:'مبسوط فيك',c:'#FF4D7A',eye:.35, brow:-8,  browOn:.35,curve:.95,open:.12, arm:-14, glow:1.4},
+  surprised:{ar:'متفاجئ',c:'#22D3EE',eye:1.15,brow:-18,browOn:.9,curve:.05,open:.7, arm:-22, glow:1.5}
 };
 let mood='calm', moodUntil=0, baseMood='calm';
 
@@ -1471,6 +1544,7 @@ function camOff(){
   vid.srcObject=null; V.on=false; clearInterval(camTimer);
   $('#camDark').style.display='grid'; $('#bCam').textContent='افتح عينو';
   $('#cSee').textContent='—'; $('#cLight').textContent='—'; $('#cMove').textContent='—';
+  if(typeof emoStop==='function') emoStop(true);
 }
 function camTick(){
   if(!vid.videoWidth) return;
@@ -1511,6 +1585,117 @@ function shot(){
   const w=768,h=Math.round(vid.videoHeight*(w/vid.videoWidth));
   big.width=w;big.height=h; big.getContext('2d').drawImage(vid,0,0,w,h);
   return big.toDataURL('image/jpeg',.72).split(',')[1];
+}
+
+
+/* ─────────── قراءة المشاعر من الوجه 🎭 ───────────
+   MediaPipe Face Landmarker (blendshapes) — كل المعالجة على الجهاز.
+   أول تحميل بدو نت، وبعدين المتصفح بيخزّن النموذج بالكاش. */
+const EMO = {on:false, landmarker:null, loading:false, raf:0, lastTs:0,
+  smooth:{}, stable:'', stableSince:0, lastSay:0, lastSaidEmo:'', noFaceSince:0};
+const EMO_AR = {happy:'😄 مبسوط', sad:'😢 زعلان', angry:'😠 معصّب',
+  surprised:'😲 متفاجئ', tired:'😩 تعبان', calm:'😐 رايق'};
+const EMO_MOOD = {happy:'happy', sad:'sad', angry:'angry',
+  surprised:'surprised', tired:'sad', calm:'calm'};
+const EMO_LINES = {
+  happy:['وشك منوّر اليوم! شو هالخبر الحلو؟','شايف الابتسامة من هون — الله يديمها.'],
+  sad:['شايفك زعلان… احكيلي شو صار، أنا سامعك.','وشك بيقول إنك مو على بعضك. بدك تحكي؟'],
+  angry:['حاسس إنك معصّب. خد نفس عميق، وقلّي مين زعّلك.','روّق شوي… أنا معك، شو صار؟'],
+  surprised:['شو؟! شكلك تفاجأت بشي — احكيلي!','عيونك وسعوا فجأة، شو شفت؟'],
+  tired:['عيونك تعبانة… ارتاح شوي واشرب مي، صحتك أهم.','شكلك نعسان. غفوة قصيرة ما بتضر.']
+};
+async function emoLoad(){
+  if(EMO.landmarker) return true;
+  if(EMO.loading) return false;
+  EMO.loading=true;
+  try{
+    flash('عم حمّل عين المشاعر… أول مرة بدها نت شوي 🎭');
+    const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+    const fileset = await vision.FilesetResolver.forVisionTasks(
+      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    EMO.landmarker = await vision.FaceLandmarker.createFromOptions(fileset, {
+      baseOptions:{ modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+                    delegate:'GPU' },
+      runningMode:'VIDEO', numFaces:1, outputFaceBlendshapes:true
+    });
+    return true;
+  }catch(e){
+    console.warn('emotion model', e);
+    EMO.landmarker=null;
+    flash('ما قدرت حمّل عين المشاعر، بدها نت أول مرة');
+    bubble('ما قدرت حمّل عين المشاعر — بدها إنترنت أول مرة بس، وبعدين بتشتغل من ذاكرة المتصفح. الكاميرا شغالة عادي.','note');
+    return false;
+  }finally{ EMO.loading=false; }
+}
+function emoScores(bs){
+  const g=n=>{ const c=bs.find(x=>x.categoryName===n); return c?c.score:0; };
+  const avg=(a,b)=>(g(a)+g(b))/2;
+  const smile=avg('mouthSmileLeft','mouthSmileRight');
+  const frown=avg('mouthFrownLeft','mouthFrownRight');
+  const browDown=avg('browDownLeft','browDownRight');
+  const browInner=g('browInnerUp');
+  const browOuter=avg('browOuterUpLeft','browOuterUpRight');
+  const jaw=g('jawOpen'), press=avg('mouthPressLeft','mouthPressRight');
+  const blink=avg('eyeBlinkLeft','eyeBlinkRight');
+  const squint=avg('eyeSquintLeft','eyeSquintRight');
+  const cheek=avg('cheekSquintLeft','cheekSquintRight');
+  return {
+    happy:    smile*1.15 + cheek*.45 - frown*.5,
+    sad:      frown*1.2 + browInner*.8 - smile*.6,
+    angry:    browDown*1.1 + press*.7 + squint*.4 - smile*.5,
+    surprised:jaw*.9 + browOuter*.8 + browInner*.4 - smile*.3,
+    tired:    blink*.9 + squint*.35 - smile*.3,
+    calm:     .34 - Math.max(smile,frown,browDown,jaw)*.55
+  };
+}
+function emoTick(){
+  if(!EMO.on) return;
+  EMO.raf=requestAnimationFrame(emoTick);
+  if(!V.on || !vid.videoWidth || !EMO.landmarker) return;
+  const t=performance.now();
+  if(t-EMO.lastTs<130) return;               // ~٧ مرات بالثانية بتكفي
+  EMO.lastTs=t;
+  let res;
+  try{ res=EMO.landmarker.detectForVideo(vid, t); }catch(e){ return; }
+  const bs = res && res.faceBlendshapes && res.faceBlendshapes[0] && res.faceBlendshapes[0].categories;
+  if(!bs){
+    if(!EMO.noFaceSince) EMO.noFaceSince=now();
+    if(now()-EMO.noFaceSince>2500) $('#cEmo').textContent='مو شايف وجهك';
+    return;
+  }
+  EMO.noFaceSince=0;
+  const raw=emoScores(bs);
+  for(const k in raw) EMO.smooth[k]=(EMO.smooth[k]||0)*.72 + raw[k]*.28;  // تنعيم ضد الرفّة
+  let best='calm', bestV=-9;
+  for(const k in EMO.smooth) if(EMO.smooth[k]>bestV){ bestV=EMO.smooth[k]; best=k; }
+  if(best!=='calm' && bestV<.30) best='calm';
+  const conf = best==='calm' ? '' : ' · '+AR(Math.min(99,Math.round(bestV*100)))+'٪';
+  $('#cEmo').textContent = EMO_AR[best]+conf;
+  if(best!==EMO.stable){ EMO.stable=best; EMO.stableSince=now(); return; }
+  if(now()-EMO.stableSince<1600) return;      // لازم يثبت ثانية ونص
+  if(M.cfg.mood) setMood(EMO_MOOD[best], best==='calm'?0:6000);
+  const lines=EMO_LINES[best];
+  if(lines && M.cfg.coach && !busy && !speaking &&
+     (best!==EMO.lastSaidEmo || now()-EMO.lastSay>90000) && now()-EMO.lastSay>45000){
+    EMO.lastSay=now(); EMO.lastSaidEmo=best;
+    him(lines[Math.floor(Math.random()*lines.length)], EMO_MOOD[best]);
+  }
+}
+async function emoStart(){
+  if(!V.on){ flash('افتح عينو أول شي، وبعدين اقرا مشاعري'); return; }
+  if(!(await emoLoad())) return;
+  EMO.on=true; EMO.smooth={}; EMO.stable=''; EMO.lastSay=0; EMO.lastSaidEmo='';
+  $('#bEmo').textContent='🎭 وقّف قراءة المشاعر';
+  flash('صرت اقرا وجهك 🎭');
+  bubble('تمام، صرت ركّز على تعابير وجهك. ابتسم أو عبّس وشوف شو بيصير.','him');
+  cancelAnimationFrame(EMO.raf); emoTick();
+}
+function emoStop(silent){
+  if(!EMO.on && !silent) return;
+  EMO.on=false; cancelAnimationFrame(EMO.raf);
+  const b=$('#bEmo'); if(b) b.textContent='🎭 اقرا مشاعري';
+  const c=$('#cEmo'); if(c) c.textContent='—';
+  if(!silent) flash('وقّفت قراءة المشاعر');
 }
 
 /* ─────────── مؤقت التركيز ─────────── */
@@ -1960,6 +2145,8 @@ async function incoming(text, forceEye){
 
   // أوامر فورية
   if(/^(اسكت|بس خلص)/.test(text)){ hush(); return; }
+  const dc = dayCommand(text);
+  if(dc){ him(dc); return; }
 
   busy=true; setMood('think'); baseMood='calm';
   const wantsEye = forceEye || /(شوف|شايف|بتشوف|صورة|هاد شو|شو هاد|انظر)/.test(text);
@@ -2047,6 +2234,151 @@ function unpackMemory(code){
   return JSON.parse(json);
 }
 
+
+/* ─────────── يومك: مهام وتذكيرات ومزاج ─────────── */
+const dayKey=(d)=>{ d=d||new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+const MOOD_FACE={'مبسوط':'😄','عادي':'😐','تعبان':'😩','زعلان':'😢','معصب':'😠'};
+const MOOD_ARIS={'مبسوط':'happy','عادي':'calm','تعبان':'sad','زعلان':'sad','معصب':'angry'};
+
+function addTask(t){
+  t=(t||'').trim(); if(!t) return null;
+  const task={id:now()+''+Math.floor(Math.random()*999), t:t.slice(0,160), done:false, at:now()};
+  M.tasks.push(task); memSave(); renderDay();
+  return task;
+}
+function addReminder(t, mins){
+  t=(t||'').trim(); mins=Math.max(1, Math.min(10080, Math.round(mins)||5));
+  if(!t) return null;
+  const r={id:now()+''+Math.floor(Math.random()*999), t:t.slice(0,160), due:now()+mins*60000, at:now()};
+  M.reminders.push(r); memSave(); renderDay();
+  return r;
+}
+function fmtWhen(ts){
+  const mins=Math.round((ts-now())/60000);
+  if(mins<=0) return 'هلأ';
+  if(mins<60) return 'بعد '+AR(mins)+' د';
+  const h=Math.floor(mins/60), m=mins%60;
+  return 'بعد '+AR(h)+' س'+(m?' و'+AR(m)+' د':'');
+}
+function renderDay(){
+  if(!Array.isArray(M.tasks)) M.tasks=[];
+  if(!Array.isArray(M.reminders)) M.reminders=[];
+  if(!Array.isArray(M.moodLog)) M.moodLog=[];
+  const tl=$('#taskList'), rl=$('#remList');
+  if(!tl||!rl) return;
+  $('#nTasks').textContent=AR(M.tasks.filter(x=>!x.done).length);
+  $('#nRems').textContent=AR(M.reminders.length);
+  tl.innerHTML='';
+  if(!M.tasks.length) tl.innerHTML='<div class="empty">ما في مهام اليوم. ضيف أول وحدة فوق 👆</div>';
+  [...M.tasks].sort((a,b)=>(a.done-b.done)||(a.at-b.at)).forEach(task=>{
+    const row=document.createElement('div'); row.className='task'+(task.done?' done':'');
+    const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=!!task.done;
+    cb.onchange=()=>{ task.done=cb.checked; memSave(); renderDay();
+      if(task.done){ setMood('happy',3600); flash('خلّصتها! برافو عليك ✓'); } };
+    const tt=document.createElement('span'); tt.className='tt'; tt.textContent=task.t;
+    const x=document.createElement('button'); x.className='x'; x.textContent='✕'; x.title='امسح المهمة';
+    x.onclick=()=>{ M.tasks=M.tasks.filter(y=>y.id!==task.id); memSave(); renderDay(); };
+    row.append(cb,tt,x); tl.appendChild(row);
+  });
+  rl.innerHTML='';
+  if(!M.reminders.length) rl.innerHTML='<div class="empty">ما في تذكيرات جاية.</div>';
+  [...M.reminders].sort((a,b)=>a.due-b.due).forEach(r=>{
+    const row=document.createElement('div'); row.className='task';
+    const tt=document.createElement('span'); tt.className='tt'; tt.textContent='⏰ '+r.t;
+    const w=document.createElement('span'); w.className='when'; w.textContent=fmtWhen(r.due);
+    const x=document.createElement('button'); x.className='x'; x.textContent='✕'; x.title='الغي التذكير';
+    x.onclick=()=>{ M.reminders=M.reminders.filter(y=>y.id!==r.id); memSave(); renderDay(); };
+    row.append(tt,w,x); rl.appendChild(row);
+  });
+  const today=M.moodLog.find(e=>e.day===dayKey());
+  $$('#moodRow .moodbtn').forEach(b=>b.setAttribute('aria-pressed', today&&today.mood===b.dataset.mood?'true':'false'));
+  const hist=$('#moodHist'); hist.innerHTML='';
+  const last=[...M.moodLog].sort((a,b)=>a.day<b.day?1:-1).slice(0,7).reverse();
+  if(!last.length) hist.innerHTML='<div class="empty">لسا ما سجّلت مزاجك ولا يوم.</div>';
+  last.forEach(e=>{
+    const d=document.createElement('div'); d.className='moodday';
+    const dayName=new Date(e.day+'T12:00:00').toLocaleDateString('ar-EG',{weekday:'short'});
+    d.innerHTML='<b>'+(MOOD_FACE[e.mood]||'😐')+'</b>';
+    d.appendChild(document.createTextNode(dayName+' · '+e.mood));
+    hist.appendChild(d);
+  });
+}
+function remTick(){
+  if(!Array.isArray(M.reminders)||!M.reminders.length) return;
+  const due=M.reminders.filter(r=>r.due<=now());
+  if(!due.length){ renderDay(); return; }
+  M.reminders=M.reminders.filter(r=>r.due>now());
+  memSave(); renderDay();
+  due.forEach(r=>{
+    const msg='⏰ تذكير: '+r.t;
+    flash(msg);
+    him(msg+' — هيك طلبت مني ذكّرك.', 'playful');
+    try{
+      if('Notification' in window && Notification.permission==='granted')
+        new Notification('آريس بيذكّرك', {body:r.t});
+    }catch(e){}
+  });
+}
+function moodCheckin(moodName){
+  const today=dayKey();
+  const ex=M.moodLog.find(e=>e.day===today);
+  if(ex) ex.mood=moodName; else M.moodLog.push({day:today, mood:moodName});
+  M.moodLog=M.moodLog.slice(-90);
+  memSave(); renderDay();
+  setMood(MOOD_ARIS[moodName]||'calm', 4200);
+  const replies={'مبسوط':'حلو! هيك بحب شوفك. سجّلتها اليوم مبسوط 😄',
+    'عادي':'تمام، يوم عادي بينحسب كمان. سجّلتها.',
+    'تعبان':'تعبان… خد راحتك شوي، أنا هون. سجّلتها لنتذكّر.',
+    'زعلان':'زعلان؟ احكيلي شو في، أنا سامعك. وسجّلتها.',
+    'معصب':'معصب… خد نفس عميق. سجّلتها، واحكيلي شو عصّبك.'};
+  him(replies[moodName]||'سجّلت مزاجك اليوم.');
+}
+/* أوامر الحكي ليومك */
+function arNum(s){
+  const map={'٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'};
+  return parseInt(String(s).replace(/[٠-٩]/g,d=>map[d]),10);
+}
+function dayCommand(t){
+  const rem=t.match(/ذك[ّ]?رني\s+بعد\s+([0-9٠-٩]+)\s*(دقيقة|دقايق|دقائق|ساعة|ساعات)?\s*(?:إني|اني|انو|أنو)?\s*(.{2,})/);
+  if(rem){
+    let mins=arNum(rem[1]); if(/ساعة|ساعات/.test(rem[2]||'')) mins*=60;
+    const r=addReminder(rem[3], mins);
+    if(r){ setMood('content',3200); return 'تمام، رح ذكّرك '+fmtWhen(r.due)+': «'+r.t+'».'; }
+  }
+  const task=t.match(/(?:ضيف|زود|حط)\s+(?:مهمة|عالمهام|بمهامي)\s*[:：]?\s*(.{2,})/);
+  if(task){
+    const tk=addTask(task[1]);
+    if(tk){ setMood('content',3200); return 'ضفتها لمهام اليوم: «'+tk.t+'». بتلاقيها بتبويب «يومك».'; }
+  }
+  if(/(شو مهامي|مهام اليوم|شو عندي اليوم)/.test(t)){
+    const open=M.tasks.filter(x=>!x.done);
+    if(!open.length) return 'ما عندك مهام لسا ما خلصت اليوم. فاضي البال!';
+    return 'مهامك اليوم:\n'+open.map((x,i)=>AR(i+1)+'. '+x.t).join('\n');
+  }
+  if(/(شو تذكيراتي|تذكيراتي)/.test(t)){
+    if(!M.reminders.length) return 'ما في تذكيرات جاية.';
+    return 'تذكيراتك:\n'+[...M.reminders].sort((a,b)=>a.due-b.due).map(r=>'• '+r.t+' ('+fmtWhen(r.due)+')').join('\n');
+  }
+  return null;
+}
+/* ربط يومك */
+$('#bTask').onclick=()=>{ const v=$('#taskIn').value; if(addTask(v)){ $('#taskIn').value=''; flash('انضافت المهمة ✓'); } };
+$('#taskIn').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); $('#bTask').click(); } });
+$('#bRem').onclick=()=>{
+  const r=addReminder($('#remIn').value, arNum($('#remMin').value));
+  if(r){ $('#remIn').value=''; flash('تمام، رح ذكّرك '+fmtWhen(r.due)+' ⏰'); }
+  else flash('اكتب شو بدك ذكّرك فيه أول');
+};
+$('#remIn').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); $('#bRem').click(); } });
+$('#bNotif').onclick=async()=>{
+  if(!('Notification' in window)) return flash('متصفحك ما بيدعم الإشعارات');
+  try{
+    const p=await Notification.requestPermission();
+    flash(p==='granted'?'تمام، الإشعارات شغالة 🔔':'ما انسمح بالإشعارات — بيذكّرك بصوتو هون');
+  }catch(e){ flash('ما قدرت اطلب الإشعارات'); }
+};
+$$('#moodRow .moodbtn').forEach(b=>b.onclick=()=>moodCheckin(b.dataset.mood));
+
 /* ─────────── الربط ─────────── */
 $$('.tab').forEach(t=>t.onclick=()=>{
   $$('.tab').forEach(x=>x.setAttribute('aria-selected','false'));
@@ -2054,6 +2386,7 @@ $$('.tab').forEach(t=>t.onclick=()=>{
   $$('.pane').forEach(p=>p.dataset.on='0');
   $('#p-'+t.dataset.p).dataset.on='1';
   if(t.dataset.p==='mem') renderMem();
+  if(t.dataset.p==='day') renderDay();
 });
 
 $('#bMic').onclick=micToggle;
@@ -2078,6 +2411,7 @@ sayBox.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){e.preven
 $('#bSend').onclick=()=>{ const v=sayBox.value.trim(); if(v){ sayBox.value=''; sayBox.style.height='auto'; incoming(v); } };
 
 $('#bCam').onclick=()=> V.on?camOff():camOn();
+$('#bEmo').onclick=()=> EMO.on?emoStop():emoStart();
 $('#bShot').onclick=()=>{ if(!V.on){flash('افتح عينو أول شي');return;} incoming('شوف اللقطة وقلّي شو شايف، وشو ملاحظاتك على وضعية جلستي وبيئة شغلي.',true); };
 $('#bPomo').onclick=()=>pomoStart(25);
 $('#bPomoX').onclick=pomoStop;
@@ -2201,7 +2535,8 @@ if('serviceWorker' in navigator && !inFrame() && location.protocol!=='file:'){
 (function boot(){
   memLoad();
   if(M.cfg.theme) document.documentElement.setAttribute('data-theme',M.cfg.theme);
-  fillForm(); renderMem(); setMood('calm');
+  fillForm(); renderMem(); renderDay(); setMood('calm');
+  setInterval(remTick, 15000); setTimeout(remTick, 4000);
 
   const returning = M.log.length>0;
   const nm = M.me.name? ' يا '+M.me.name : '';
