@@ -1,5 +1,5 @@
 /* آريس — عامل الخدمة: بيخلي التطبيق يشتغل بدون إنترنت */
-const CACHE = 'aris-v8';
+const CACHE = 'aris-v9';
 const ASSETS = [
   './',
   './index.html',
