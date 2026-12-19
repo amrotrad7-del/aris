@@ -940,7 +940,7 @@ details.adv[open] summary::before{content:"▾ "}
    ٤) ادفع الملفات التلاتة سوا على الغيت هاب
    هيك بيوصلو إشعار «وصل تحديث جديد» جوّا التطبيق لحالو.
    ════════════════════════════════════════════════════════════ */
-const ARIS_VERSION='2026.12.20-6';
+const ARIS_VERSION='2026.12.20-7';
 /* ════════════════════════════════════════════════════════════
    آريس — رفيق بمشاعر وذاكرة دائمة
    ════════════════════════════════════════════════════════════ */
@@ -1091,16 +1091,80 @@ function knowledgeReply(t){
   }
   return null;
 }
+/* كلمات شائعة إضافية كانت ناقصة */
+DICT.push(
+{en:'happiness',ar:'سعادة',p:'هابينس',ex:'Happiness is important.'},
+{en:'sadness',ar:'حزن',p:'سادنس',ex:''},{en:'freedom',ar:'حرية',p:'فريدم',ex:''},
+{en:'success',ar:'نجاح',p:'سكسس',ex:''},{en:'failure',ar:'فشل',p:'فيليور',ex:''},
+{en:'health',ar:'صحة',p:'هيلث',ex:''},{en:'money',ar:'مصاري',p:'ماني',ex:''},
+{en:'time',ar:'وقت',p:'تايم',ex:''},{en:'life',ar:'حياة',p:'لايف',ex:''},
+{en:'death',ar:'موت',p:'ديث',ex:''},{en:'heart',ar:'قلب',p:'هارت',ex:''},
+{en:'dream',ar:'حلم',p:'دريم',ex:''},{en:'hope',ar:'أمل',p:'هوب',ex:''},
+{en:'fear',ar:'خوف',p:'فير',ex:''},{en:'anger',ar:'غضب',p:'أنغر',ex:''},
+{en:'peace',ar:'سلام',p:'بيس',ex:''},{en:'war',ar:'حرب',p:'وور',ex:''},
+{en:'home',ar:'بيت',p:'هوم',ex:''},{en:'house',ar:'منزل',p:'هاوس',ex:''},
+{en:'phone',ar:'تلفون',p:'فون',ex:''},{en:'mobile',ar:'موبايل',p:'موبايل',ex:''},
+{en:'internet',ar:'إنترنت',p:'إنترنت',ex:''},{en:'game',ar:'لعبة',p:'غيم',ex:''},
+{en:'song',ar:'أغنية',p:'سونغ',ex:''},{en:'movie',ar:'فيلم',p:'موفي',ex:''},
+{en:'food',ar:'أكل',p:'فود',ex:''},{en:'coffee',ar:'قهوة',p:'كوفي',ex:''},
+{en:'tea',ar:'شاي',p:'تي',ex:''},{en:'bread',ar:'خبز',p:'بريد',ex:''},
+{en:'sun',ar:'شمس',p:'سان',ex:''},{en:'moon',ar:'قمر',p:'مون',ex:''},
+{en:'sea',ar:'بحر',p:'سي',ex:''},{en:'sky',ar:'سما',p:'سكاي',ex:''},
+{en:'rain',ar:'مطر',p:'رين',ex:''},{en:'snow',ar:'ثلج',p:'سنو',ex:''},
+{en:'beautiful',ar:'حلو',p:'بيوتيفول',ex:''},{en:'strong',ar:'قوي',p:'سترونغ',ex:''},
+{en:'weak',ar:'ضعيف',p:'ويك',ex:''},{en:'fast',ar:'سريع',p:'فاست',ex:''},
+{en:'slow',ar:'بطيء',p:'سلو',ex:''},{en:'big',ar:'كبير',p:'بيغ',ex:''},
+{en:'small',ar:'صغير',p:'سمول',ex:''},{en:'new',ar:'جديد',p:'نيو',ex:''},
+{en:'old',ar:'قديم',p:'أولد',ex:''},{en:'good',ar:'منيح',p:'غود',ex:''},
+{en:'bad',ar:'سيئ',p:'باد',ex:''},{en:'easy',ar:'سهل',p:'إيزي',ex:''},
+{en:'difficult',ar:'صعب',p:'ديفيكلت',ex:''},{en:'tired',ar:'تعبان',p:'تايرد',ex:''},
+{en:'hungry',ar:'جوعان',p:'هانغري',ex:''},{en:'thirsty',ar:'عطشان',p:'ثيرستي',ex:''},
+{en:'angry',ar:'معصب',p:'أنغري',ex:''},{en:'busy',ar:'مشغول',p:'بيزي',ex:''},
+{en:'ready',ar:'جاهز',p:'ريدي',ex:''},{en:'late',ar:'متأخر',p:'ليت',ex:''},
+{en:'early',ar:'بكير',p:'إيرلي',ex:''},{en:'today',ar:'اليوم',p:'توداي',ex:''},
+{en:'tomorrow',ar:'بكرا',p:'تومورو',ex:''},{en:'yesterday',ar:'مبارح',p:'يسترداي',ex:''},
+{en:'now',ar:'هلق',p:'ناو',ex:''},{en:'always',ar:'دايما',p:'أولويز',ex:''},
+{en:'never',ar:'أبدا',p:'نيفر',ex:''},{en:'very',ar:'كتير',p:'فيري',ex:''},
+{en:'little',ar:'شوي',p:'ليتل',ex:''},{en:'much',ar:'كثير',p:'ماتش',ex:''}
+);
+function normEn(t){return String(t||'').toLowerCase().replace(/[^a-z0-9' ]/g,' ').replace(/\s+/g,' ').trim();}
+function stripAl(s){return normAr(s).split(' ').map(w=>w.length>3&&w.startsWith('ال')?w.slice(2):w).join(' ');}
+function editDist(a,b){if(Math.abs(a.length-b.length)>2)return 99;const dp=Array.from({length:a.length+1},(_,i)=>[i,...Array(b.length).fill(0)]);for(let j=0;j<=b.length;j++)dp[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)dp[i][j]=Math.min(dp[i-1][j]+1,dp[i][j-1]+1,dp[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return dp[a.length][b.length];}
+function stemEn(w){const out=[w];if(w.endsWith('ies')&&w.length>4)out.push(w.slice(0,-3)+'y');if(w.endsWith('es'))out.push(w.slice(0,-2));if(w.endsWith('s'))out.push(w.slice(0,-1));if(w.endsWith('ing')&&w.length>5){out.push(w.slice(0,-3));out.push(w.slice(0,-3)+'e');if(w[w.length-4]===w[w.length-5])out.push(w.slice(0,-4));}if(w.endsWith('ed')&&w.length>4){out.push(w.slice(0,-2));out.push(w.slice(0,-1));}return out;}
 function dictFind(q){
-  const nq=normAr(q), eq=q.toLowerCase().trim();
-  let exact=DICT.find(d=>d.en.toLowerCase()===eq||normAr(d.ar)===nq);
-  if(exact) return exact;
-  return DICT.find(d=>eq.includes(d.en.toLowerCase())&&d.en.length>2)||DICT.find(d=>nq.includes(normAr(d.ar))&&normAr(d.ar).length>2)||null;
+  q=String(q||'').trim(); if(!q) return null;
+  const eq=normEn(q), nq=normAr(q), sq=stripAl(q);
+  /* ١) مطابقة تامة: إنجليزي / عربي (مع أو بلا ال) / نطق مكتوب بالعربي */
+  let d=DICT.find(x=>normEn(x.en)===eq&&eq)||DICT.find(x=>stripAl(x.ar)===sq&&sq)||DICT.find(x=>x.p&&stripAl(x.p)===sq&&sq);
+  if(d) return d;
+  /* ٢) صيغ إنجليزية: جمع/ماضي/ing */
+  if(eq&&!eq.includes(' ')){for(const s of stemEn(eq)){d=DICT.find(x=>normEn(x.en)===s);if(d)return d;}}
+  /* ٣) عبارة جزئية: أطول تطابق جوّا الجملة */
+  let best=null,bl=0;
+  for(const x of DICT){
+    const en=normEn(x.en), ar=stripAl(x.ar), p=x.p?stripAl(x.p):'';
+    if(eq&&en.length>2&&(' '+eq+' ').includes(' '+en+' ')&&en.length>bl){best=x;bl=en.length;}
+    if(sq&&ar.length>1&&(' '+sq+' ').includes(' '+ar+' ')&&ar.length>bl){best=x;bl=ar.length;}
+    if(sq&&p.length>2&&(' '+sq+' ').includes(' '+p+' ')&&p.length>bl){best=x;bl=p.length;}
+  }
+  if(best) return best;
+  /* ٤) أخطاء إملائية: مسافة تحرير صغيرة */
+  let bd=99; best=null;
+  for(const x of DICT){
+    if(eq&&!eq.includes(' ')){const en=normEn(x.en); if(!en.includes(' ')){const dd=editDist(eq,en); const lim=en.length>=6?2:1; if(dd<=lim&&dd<bd){bd=dd;best=x;}}}
+    if(sq&&!sq.includes(' ')){
+      const ar=stripAl(x.ar); if(!ar.includes(' ')&&ar.length>=3){const dd=editDist(sq,ar); if(dd<=1&&dd<bd){bd=dd;best=x;}}
+      if(x.p){const p=stripAl(x.p); if(!p.includes(' ')&&p.length>=3){const dd=editDist(sq,p); if(dd<=1&&dd<bd){bd=dd;best=x;}}}
+    }
+  }
+  return best;
 }
 function dictNear(q){
-  const eq=q.toLowerCase();
-  return DICT.filter(d=>d.en.toLowerCase().startsWith(eq.slice(0,3))||normAr(d.ar).startsWith(normAr(q).slice(0,3))).slice(0,4);
+  const eq=normEn(q), sq=stripAl(q);
+  return DICT.map(x=>({x,s:Math.min(eq?editDist(eq,normEn(x.en)):99, sq?editDist(sq,stripAl(x.ar)):99, sq&&x.p?editDist(sq,stripAl(x.p)):99)}))
+    .filter(o=>o.s<=4).sort((a,b)=>a.s-b.s).slice(0,4).map(o=>o.x);
 }
+function dictToAr(d,q){return /[A-Za-z]/.test(q)||!!(d.p&&stripAl(d.ar)!==stripAl(q)&&editDist(stripAl(d.p),stripAl(q))<=1);}
 function dictAnswer(d,toAr){
   setMood('content',3200);
   let r=toAr? (d.en+' يعني «'+d.ar+'»') : ('«'+d.ar+'» بالإنجليزي: '+d.en);
@@ -1110,27 +1174,45 @@ function dictAnswer(d,toAr){
   return r;
 }
 function translateReply(t){
-  if(/(علمني كلمة|كلمة اليوم|كلمة إنجليزي|كلمة انجليزي|علّمني كلمة)/.test(t)){
+  const raw=String(t||'').trim();
+  if(/(علمني كلمة|كلمة اليوم|كلمة إنجليزي|كلمة انجليزي|علّمني كلمة)/.test(raw)){
     const pool=DICT.filter(d=>d.ex||d.p); const d=pool[Math.floor(Math.random()*pool.length)];
     setMood('playful',3600);
     return 'كلمة اليوم: '+d.en+' يعني «'+d.ar+'»'+(d.p?'، بتنلفظ: '+d.p:'')+'.'+(d.ex?' مثال: '+d.ex:'')+' احفظها وجرّب تستعملها اليوم، وبكرا بعطيك غيرها.';
   }
-  const m=t.match(/(?:شو ترجمة|ترجملي|ترجم|شو يعني|كيف منقول|كيف بنقول|شو منقول)\s+(.+?)(?:\s+بالإنجليزي|\s+بالانجليزي|\s+بالعربي|\s+بالإنكليزي)?[؟?]*$/)
-    || t.match(/(.+?)\s+(?:بالإنجليزي|بالانجليزي|بالإنكليزي|بالعربي)\s*(?:شو|يعني)?[؟?]*$/);
-  const explicit=/(ترجم|ترجمة|بالإنجليزي|بالانجليزي|بالإنكليزي|كيف منقول|كيف بنقول)/.test(t);
-  if(m||explicit){
-    let q=(m?m[1]:t).replace(/^(كلمة|عبارة)\s+/,'').replace(/[؟?!.،"]/g,'').trim();
-    const toAr=/[A-Za-z]/.test(q);
+  /* استخراج الكلمة المطلوبة من كل صيغ السؤال */
+  let q=null;
+  const pats=[
+    /(?:شو ترجمة|شو الترجمه|ترجملي|ترجم لي|ترجم|شو يعني|شو معناها|شو معناه|شو معنى|يعني شو|معناها شو|معناه شو|كيف منقول|كيف بنقول|كيف بقول|شو منقول|شو بنقول)\s+(.+?)(?:\s+(?:بالإنجليزي|بالانجليزي|بالإنكليزي|بالانكليزي|بالعربي|بالعربية))?[؟?!.]*$/,
+    /(.+?)\s+(?:يعني شو|معناها شو|معناه شو|شو معناها|شو معناه|شو يعني)[؟?!.]*$/,
+    /(.+?)\s+(?:بالإنجليزي|بالانجليزي|بالإنكليزي|بالانكليزي|بالعربي|بالعربية)\s*(?:شو|يعني|شو يعني)?[؟?!.]*$/,
+    /^(?:كلمة|عبارة)\s+(.+?)[؟?!.]*$/
+  ];
+  for(const p of pats){const m=raw.match(p); if(m&&m[1]&&m[1].trim()){q=m[1].trim();break;}}
+  const explicit=/(ترجم|ترجمة|بالإنجليزي|بالانجليزي|بالإنكليزي|بالانكليزي|كيف منقول|كيف بنقول|شو يعني|يعني شو|شو معناها|شو معناه)/.test(raw);
+  if(q||explicit){
+    if(!q) q=raw;
+    q=q.replace(/^(كلمة|عبارة|ال)\s+/,'').replace(/[؟?!.،"«»]/g,'').trim();
     const d=dictFind(q);
-    if(d) return dictAnswer(d,toAr);
-    const near=dictNear(q);
-    setMood('sad',3200);
-    return '«'+q+'» لسا مو بقاموسي الأوفلاين، وما رح اخترع ترجمة غلط.'+(near.length?' أقرب كلمات عندي: '+near.map(x=>x.en+' = '+x.ar).join('، ')+'.':' جرّب كلمة تانية أو قلّي «علمني كلمة إنجليزي».');
+    if(d) return dictAnswer(d,dictToAr(d,q));
+    const near=dictNear(q); setMood('think',3200);
+    return '«'+q+'» ما لقيتها بقاموسي الأوفلاين لسا، بس ما رح اتركك هيك: '+(near.length?'أقرب كلمات عندي: '+near.map(x=>x.en+' = '+x.ar).join('، ')+'. ':'')+'إذا بتتهجاها حرف حرف أو بتكتبها بالإنجليزي، بحاول مرة تانية فورا. أو قلّي «علمني كلمة إنجليزي».';
   }
-  // كلمة إنجليزية لحالها
-  if(/^[A-Za-z][A-Za-z ' -]{0,40}[؟?]?$/.test(t.trim())){
-    const d=dictFind(t.trim().replace(/[؟?]/g,''));
+  /* كلمة إنجليزية جوّا جملة عربية */
+  const latin=raw.match(/[A-Za-z][A-Za-z' -]{1,40}/);
+  if(latin&&/[؀-ۿ]/.test(raw)){
+    const d=dictFind(latin[0].trim());
     if(d) return dictAnswer(d,true);
+  }
+  /* كلمة لحالها: إنجليزي أو عربي أو نطق بالعربي ← ترجمة فورا */
+  const bare=raw.replace(/[؟?!.،"«»]/g,'').trim();
+  const words=bare.split(/\s+/).filter(Boolean);
+  if(words.length>=1&&words.length<=3){
+    const greet=['مرحبا','اهلا','أهلا','سلام','كيفك','تمام','شكرا','اي','لا','هلا','صباح','مسا','hello','hi','thanks','ok','okay','yes','no','bye'];
+    if(!(words.length===1&&greet.includes(normAr(bare))||words.length===1&&greet.includes(bare.toLowerCase()))){
+      const d=dictFind(bare);
+      if(d) return dictAnswer(d,dictToAr(d,bare));
+    }
   }
   return null;
 }
