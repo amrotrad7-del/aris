@@ -900,7 +900,7 @@ details.adv[open] summary::before{content:"▾ "}
    ٤) ادفع الملفات التلاتة سوا على الغيت هاب
    هيك بيوصلو إشعار «وصل تحديث جديد» جوّا التطبيق لحالو.
    ════════════════════════════════════════════════════════════ */
-const ARIS_VERSION='2026.12.20-9';
+const ARIS_VERSION='2026.12.20-10';
 /* ════════════════════════════════════════════════════════════
    آريس — رفيق بمشاعر وذاكرة دائمة
    ════════════════════════════════════════════════════════════ */
@@ -927,7 +927,8 @@ const M = {
   bond:0,             // كل رسالة بتزيد الألفة
   engBest:0,          // أحسن نتيجة باختبار الإنجليزي
   genBest:0,          // أحسن نتيجة باختبار المعلومات
-  code:{i:0,done:[],points:0} // تقدم البرمجة
+  code:{i:0,done:[],points:0}, // تقدم البرمجة
+  agent:{goal:'',steps:[],at:0} // هدف الوكيل وخطواته
 };
 
 /* ─────────── مكتبة الكتب (معرفة أوفلاين) ───────────
@@ -1371,6 +1372,92 @@ function agentReply(t){
     const find=n=>KNOWLEDGE.find(k=>k.c==='وكلاء ذكاء اصطناعي'&&(normAr(k.t)===normAr(n.trim())||k.a.some(a=>normAr(a)===normAr(n.trim()))||normAr(n).includes(normAr(k.t))));
     const A=find(cmp[1]),B=find(cmp[2]);
     if(A&&B){ setMood('think',4200); return 'الفرق باختصار:\n• '+A.t+': '+A.x+'\n• '+B.t+': '+B.x; }
+  }
+  return null;
+}
+
+
+/* ─────────── وضع الوكيل: تخطيط وتنفيذ ومراجعة (أوفلاين) ─────────── */
+function agentState(){ if(!M.agent) M.agent={goal:'',steps:[],at:0}; return M.agent; }
+const AGENT_PLANS=[
+ {re:/(نظملي يومي|نظّملي يومي|رتبلي يومي|تنظيم يومي)/, goal:'تنظيم اليوم',
+  steps:['راجع مهامك المفتوحة واختار أهم ٣','بلّش بأصعب مهمة وانت مصحصح','خد استراحة قصيرة بعد كل ساعة شغل','راجع تذكيراتك وعدّل أوقاتها','آخر اليوم: علّم على يلي خلص وخطط لبكرا']},
+ {re:/(اتعلم إنجليزي|اتعلم انجليزي|أتعلم إنجليزي|تعلم الإنجليزية).*(شهر|٣٠|30)?/, goal:'تعلم الإنجليزي بشهر',
+  steps:['كل يوم: ١٠ كلمات جديدة من قاموسي (قلّي علمني كلمة إنجليزي)','يوم بعد يوم: اختبار إنجليزي ١٠ أسئلة','اكتب جمل قصيرة عن يومك بالإنجليزي وصححها معي','اسمع أغاني إنجليزية وترجم كلماتها بوضع ترجم','آخر الأسبوع: راجع كلماتك واختبر حالك، وكرر ٤ أسابيع']},
+ {re:/(خططلي مشروع|خطط مشروع|بدي اعمل مشروع|بدي أعمل مشروع|مشروع جديد)/, goal:'تخطيط مشروع',
+  steps:['حدّد فكرة المشروع بجملة وحدة: شو بيحل ولمين','قسّمها لأصغر نسخة بتشتغل (MVP)','اكتب قائمة الميزات الأساسية بس، بلا زوايد','ابنِ خطوة خطوة وجرّب كل خطوة قبل يلي بعدها','شارك النسخة الأولى وخد ملاحظات وطوّر']},
+ {re:/(اتعلم برمجة|أتعلم برمجة|تعلم البرمجة)/, goal:'تعلم البرمجة',
+  steps:['درس برمجة واحد كل يوم من منهاجي (قلّي علمني برمجة)','حل تمرين كل درس قبل ما تنتقل','ابنِ مشروع صغير بعد كل مرحلة','راجع تقدمك أسبوعياً (قلّي وين وصلت بالبرمجة)','شارك شغلك على غيت هاب']},
+ {re:/(اقرأ|أقرأ|قراءة).*(كتاب|رواية)?/, goal:'عادة قراءة',
+  steps:['اختار كتاب من مكتبتي (قلّي اقترحلي رواية)','اقرأ ١٥ دقيقة كل يوم بنفس الوقت','لخّص كل فصل بجملة وحدة واحفظها عندي','ناقشني بالشخصيات والفكرة بعد ما تخلص']},
+];
+function agentPlan(goal, steps){
+  const ag=agentState();
+  ag.goal=goal; ag.at=now();
+  ag.steps=steps.map(t=>({t,done:false}));
+  steps.forEach(t=>addTask('🎯 '+t));
+  memSave();
+  setMood('playful',4200);
+  return '🤖 وضع الوكيل شغّال. هدفي: '+goal+'.\nخطتي:\n'+steps.map((t,i)=>AR(i+1)+'. '+t).join('\n')
+    +'\nحفظت الخطوات كمهام بتبويب «يومك». بس تخلص خطوة قلّي «خلصت الخطوة»، وإذا بدك تعرف وين وصلنا قلّي «شو الخطوة الجاية؟».'
+    +'\nملاحظة بصراحة: أنا وكيل أوفلاين بأدواتي الداخلية (معرفة وقاموس وكتب ومهام وتذكيرات وذاكرة)، ما بتصفح نت ولا بنفذ برا التطبيق.';
+}
+function agentExecPart(part){
+  const x=part.trim(); if(!x) return null;
+  let m=x.match(/ذك[ّ]?رني\s+(بكرا|غداً|بعد\s+([0-9٠-٩]+)\s*(دقيقة|دقايق|ساعة|ساعات)?)\s*(?:إني|اني|انو)?\s*(.{2,})/);
+  if(m){ const mins=/بكرا|غداً/.test(m[1])?1440:(arNum(m[2])*(/ساعة|ساعات/.test(m[3]||'')?60:1));
+    const r=addReminder(m[4],mins); if(r) return '⏰ ضبطت تذكير '+fmtWhen(r.due)+': «'+r.t+'»'; }
+  m=x.match(/(?:ضيف|زود|حط)\s+(?:مهمة)?\s*[:：]?\s*(.{2,})/);
+  if(m && /(مهمة|مهام)/.test(x)){ const tk=addTask(m[1].replace(/^مهمة\s*/,'')); if(tk) return '✅ ضفت مهمة: «'+tk.t+'»'; }
+  if(/(درس البرمجة|درس برمجة)/.test(x)){ const l=CODE_LESSONS[Math.min(codeState().i,CODE_LESSONS.length-1)]; return '💻 درسك الجاي بالبرمجة: '+l.title+' ('+l.level+'). قلّي «درس اليوم» لبلشو.'; }
+  const tr=translateReply(x); if(tr) return '🌐 '+tr;
+  const bk=bookReply(x); if(bk) return '📖 '+bk;
+  const kn=knowledgeReply(x); if(kn) return '📚 '+kn;
+  const dc=dayCommand(x); if(dc) return dc;
+  return null;
+}
+function agentModeReply(t){
+  const x=t.trim(), ag=agentState();
+  if(/^(تصرف كوكيل|تصرّف كوكيل|وضع الوكيل|كن وكيل|صير وكيل)/.test(x)){
+    setMood('playful',4200);
+    return '🤖 تمام، أنا وكيلك هلق. بقدر: أخطط لهدف وأقسّمو خطوات وأحفظها مهام وأتابع تقدمك، وأنفذ طلبات مركبة بأدواتي الداخلية (بحث بالمعرفة، ترجمة، كتب، مهام، تذكيرات، ذاكرة) وأراجع حالي قبل ما رد.\nجرّب: «نظملي يومي»، «ساعدني اتعلم إنجليزي بشهر»، أو «نفذ: ذكرني بكرا ادرس وضيف مهمة شراء خبز».\nبصراحة: أنا وكيل أوفلاين، ما بتصفح نت ولا بنفذ برا التطبيق.';
+  }
+  if(/(شو خطتك|شو الخطة|وين وصلنا بالخطة|تقدم الخطة)/.test(x)){
+    if(!ag.goal) return 'ما عندي خطة شغالة هلق. قلّي هدفك متل «نظملي يومي» أو «خططلي مشروع» وبرسم خطة فوراً.';
+    const done=ag.steps.filter(st=>st.done).length;
+    setMood('think',3200);
+    return '🎯 الهدف: '+ag.goal+' ('+done+' من '+ag.steps.length+' خطوات خلصت)\n'+ag.steps.map((st,i)=>(st.done?'✅ ':'⬜ ')+AR(i+1)+'. '+st.t).join('\n');
+  }
+  if(/(شو الخطوة الجاية|الخطوة الجاية|كمل الخطة|كمّل الخطة)/.test(x)){
+    if(!ag.goal) return 'ما في خطة شغالة. عطيني هدف وببلش: «نظملي يومي» مثلاً.';
+    const nxt=ag.steps.find(st=>!st.done);
+    if(!nxt){ setMood('laugh',5200); return '🏆 خلصت كل خطوات «'+ag.goal+'»! فخور فيك. بدك هدف جديد؟'; }
+    setMood('content',3200);
+    return 'الخطوة الجاية بـ«'+ag.goal+'»: '+nxt.t+'\nبس تخلصها قلّي «خلصت الخطوة».';
+  }
+  if(/^(خلصت الخطوة|خلصتها|تمت الخطوة|أنجزت الخطوة)/.test(x)){
+    const nxt=ag.steps.find(st=>!st.done);
+    if(!ag.goal||!nxt) return 'ما في خطوة ناطرة. قلّي هدف جديد ومنبلش خطة.';
+    nxt.done=true; memSave();
+    const tk=M.tasks.find(k=>!k.done&&k.t==='🎯 '+nxt.t); if(tk){tk.done=true; memSave(); renderDay();}
+    const left=ag.steps.filter(st=>!st.done).length;
+    setMood('laugh',4200);
+    return 'برافو! ✅ خلصت: '+nxt.t+(left?'\nضايل '+left+' خطوة. الجاية: '+ag.steps.find(st=>!st.done).t:'\n🏆 وكملت كل الخطة! هدف جديد؟');
+  }
+  // خطط جاهزة
+  for(const p of AGENT_PLANS){ if(p.re.test(x) && /(نظم|رتب|ساعدني|خطط|بدي|علمني|اتعلم|أتعلم|اقرأ|أقرأ)/.test(x)) return agentPlan(p.goal,p.steps); }
+  // تنفيذ مركب
+  const exec=x.match(/^نف[ّ]?ذ\s*[:：]?\s*(.{3,})/);
+  const compound=/(ذك[ّ]?رني|ضيف مهمة)/.test(x) && /(و|ثم|\+)/.test(x) && x.length>18;
+  if(exec || compound){
+    const body=exec?exec[1]:x;
+    const parts=body.split(/\s+(?:و|ثم)\s*(?=(?:ذك[ّ]?رني|ضيف|ترجم|احكيلي|شو|درس))/).map(p=>p.trim()).filter(Boolean);
+    const results=[];
+    for(const part of (parts.length?parts:[body])){ const r=agentExecPart(part); if(r) results.push(r); }
+    if(!results.length){ const r=agentExecPart(body); if(r) results.push(r); }
+    setMood(results.length?'content':'think',4200);
+    if(!results.length) return '🤖 حاولت نفذ «'+body+'» بأدواتي الداخلية وما لقيت طريقة. أنا وكيل أوفلاين: بقدر مهام وتذكيرات وترجمة وبحث بمعرفتي وكتبي وذاكرتي. جرّب تصيغها أبسط.';
+    return '🤖 نفذت طلبك خطوة خطوة:\n'+results.join('\n')+'\n✔ راجعت حالي: نفذت '+results.length+' شغلة من طلبك، وكلها محفوظة عندي.';
   }
   return null;
 }
@@ -2558,12 +2645,13 @@ async function processIncoming(text, shown){
   const reply=(r,md)=>{ if(r){ replied=true; him(r,md); } };
   try{
     if(/^(اسكت|بس خلص)/.test(text)){ hush(); bubble('تمام، سكتت 🤐 بس أنا هون إذا احتجتني.','him'); log('him','تمام، سكتت.'); replied=true; return; }
+    const agm=agentModeReply(text); if(agm){ reply(agm); return; }
+    const agk=agentReply(text); if(agk){ reply(agk); return; }
     const bk=bookReply(text); if(bk){ reply(bk); return; }
     const nv=novelReply(text); if(nv){ reply(nv); return; }
     const eq=engQuizReply(text); if(eq){ reply(eq); return; }
     const gq=genQuizReply(text); if(gq){ reply(gq); return; }
     const cr=codeReply(text); if(cr){ reply(cr); return; }
-    const ag=agentReply(text); if(ag){ reply(ag); return; }
     const tr=translateReply(text); if(tr){ reply(tr); return; }
     const kn=knowledgeReply(text); if(kn){ reply(kn); return; }
     const dc=dayCommand(text); if(dc){ reply(dc); return; }
@@ -2597,7 +2685,7 @@ async function processIncoming(text, shown){
   }
 }
 
-window.__ARIS_TEST__={localReply,smartReply,localFallback,capturePersonal,personalQuery,awaitingPersonal,parseBirthday,storedBirthday,bookReply,BOOKS,M,CONV,KNOWLEDGE,DICT,knowledgeReply,translateReply,engQuizReply,novelReply,codeReply,genQuizReply,agentReply,CODE_LESSONS,GEN_QUIZ,getTranslateMode:()=>translateMode,setTranslateMode};
+window.__ARIS_TEST__={localReply,smartReply,localFallback,capturePersonal,personalQuery,awaitingPersonal,parseBirthday,storedBirthday,bookReply,BOOKS,M,CONV,KNOWLEDGE,DICT,knowledgeReply,translateReply,engQuizReply,novelReply,codeReply,genQuizReply,agentReply,agentModeReply,CODE_LESSONS,GEN_QUIZ,getTranslateMode:()=>translateMode,setTranslateMode};
 /* ─────────── عرض الذاكرة ─────────── */
 function renderMem(){
   $('#nFacts').textContent=AR(M.facts.length);
