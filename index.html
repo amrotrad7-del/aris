@@ -578,6 +578,7 @@ body{background:var(--ink);color:var(--txt)}
 .apphead h1{font-size:26px;line-height:1.1;color:var(--txt)}
 .apphead-sub{font-size:13px;color:var(--txt-dim);margin-top:2px}
 .apphead .dlbtn{background:var(--panel-2);color:var(--txt);border:1px solid var(--line);padding:9px 14px;font-size:13px;box-shadow:none}
+#bOnline.on{background:#0e7c5b;color:#fff;border-color:#0e7c5b}
 .hearline{text-align:center;font-size:13px;color:var(--mood);min-height:0;padding:0}
 .hearline[data-on="1"]{padding:8px 12px;background:color-mix(in srgb,var(--mood) 8%,#fff)}
 .console{flex:1;min-height:0;background:var(--panel)}
@@ -604,6 +605,7 @@ input,select,textarea{background:var(--panel-2);color:var(--txt);border:1px soli
       <h1>آريس</h1>
       <div class="apphead-sub">رفيقك · <span id="moodName">رايق</span></div>
     </div>
+    <button class="btn dlbtn" id="bOnline" title="بدّل بين الأونلاين والأوفلاين">📴 أوفلاين</button>
     <button class="btn dlbtn" id="bDownload" title="نزّل آريس كتطبيق على تلفونك">📲 حمّل التطبيق</button>
   </header>
   <div class="hearline" id="modeLine" data-on="0"></div>
@@ -840,7 +842,7 @@ input,select,textarea{background:var(--panel-2);color:var(--txt);border:1px soli
    ٤) ادفع الملفات التلاتة سوا على الغيت هاب
    هيك بيوصلو إشعار «وصل تحديث جديد» جوّا التطبيق لحالو.
    ════════════════════════════════════════════════════════════ */
-const ARIS_VERSION='2026.12.20-11';
+const ARIS_VERSION='2026.12.20-12';
 /* ════════════════════════════════════════════════════════════
    آريس — رفيق بمشاعر وذاكرة دائمة
    ════════════════════════════════════════════════════════════ */
@@ -859,7 +861,7 @@ const M = {
   lessons:[],         // {t:نص, at:وقت}
   log:[],             // {r:'me'|'him', t:نص, at:وقت, mood:مزاج}
   style:{msgs:0,chars:0,words:{},emoji:{},dialect:{},humor:0,questions:0,exclaim:0},
-  cfg:{rate:1,pitch:.9,voice:'',speak:true,mood:true,mimic:true,theme:'',key:''},
+  cfg:{rate:1,pitch:.9,voice:'',speak:true,mood:true,mimic:true,theme:'',key:'',online:false}, learned:[],
   pomo:{day:'',n:0},
   tasks:[],           // {id,t,done,at}
   reminders:[],       // {id,t,due,at}
@@ -2456,6 +2458,108 @@ async function cloudReply(text){
   return {text:out||'…', mood:md};
 }
 
+
+/* ─────────── وضع الأونلاين / الأوفلاين ─────────── */
+function isOnline(){ return !!(M.cfg && M.cfg.online); }
+function renderOnline(){
+  const b=document.querySelector('#bOnline'); if(!b) return;
+  const on=isOnline();
+  b.textContent=on?'🌐 أونلاين':'📴 أوفلاين';
+  b.classList.toggle('on',on);
+  b.title=on?'الأونلاين شغّال: بيدوّر عالنت وقت ما بيعرف. اكبس لترجع أوفلاين':'أوفلاين: بيجاوب من ذاكرتو بس. اكبس لتفعيل الأونلاين';
+}
+function setOnline(on,quiet){
+  M.cfg.online=!!on; memSave(); renderOnline();
+  if(!quiet) flash(on?'🌐 الأونلاين شغّال':'📴 رجعنا أوفلاين');
+}
+async function fetchJson(url,ms){
+  const ctl=('AbortController' in window)?new AbortController():null;
+  const to=ctl?setTimeout(()=>ctl.abort(),ms||9000):null;
+  try{
+    const r=await fetch(url,ctl?{signal:ctl.signal}:{});
+    if(to) clearTimeout(to);
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return await r.json();
+  }catch(e){ if(to) clearTimeout(to); throw e; }
+}
+function topicFromQuestion(t){
+  let q=t.trim().replace(/[؟?!.\s]+$/,'');
+  q=q.replace(/^(احكيلي عن|حكيلي عن|شو بتعرف عن|خبرني عن|سولفلي عن|عرفني على|عرّفني على|مين هي|مين هو|مين|شو هي|شو هو|شو يعني|وين بتقع|وين|دوّرلي عن|دورلي عن|ابحث عن|ابحثلي عن)\s+/,'');
+  return q.trim();
+}
+async function onlineWiki(t){
+  const topic=topicFromQuestion(t);
+  if(!topic || topic.split(/\s+/).length>6) return null;
+  let j=null;
+  try{ j=await fetchJson('https://ar.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(topic.replace(/\s+/g,'_'))); }
+  catch(e){
+    // بحث ويكيبيديا عن أقرب عنوان
+    const sj=await fetchJson('https://ar.wikipedia.org/w/api.php?action=query&list=search&srlimit=1&format=json&origin=*&srsearch='+encodeURIComponent(topic));
+    const hit=sj&&sj.query&&sj.query.search&&sj.query.search[0];
+    if(!hit) return null;
+    j=await fetchJson('https://ar.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(hit.title.replace(/\s+/g,'_')));
+  }
+  if(!j || !j.extract) return null;
+  const title=j.title||topic, text=j.extract.replace(/\s+/g,' ').trim().slice(0,700);
+  // خزّنها بذاكرتو لتصير أوفلاين بعدين
+  try{
+    if(!KNOWLEDGE.some(k=>k.t===title)) KNOWLEDGE.push({t:title,c:'تعلمها أونلاين',x:text});
+    if(!M.learned.some(k=>k.t===title)){ M.learned.push({t:title,x:text}); if(M.learned.length>200)M.learned=M.learned.slice(-200); memSave(); }
+  }catch(e){}
+  CONV.lastTopic=title;
+  return '🌐 دوّرت عالنت ولقيتلك من ويكيبيديا العربية عن «'+title+'»: '+text+' حفظتها بذاكرتي، صرت أعرفها أوفلاين كمان.';
+}
+async function onlineDict(t){
+  const m=t.match(/[a-zA-Z][a-zA-Z'-]{1,30}/);
+  if(!m) return null;
+  const word=m[0].toLowerCase();
+  const j=await fetchJson('https://api.dictionaryapi.dev/api/v2/entries/en/'+encodeURIComponent(word));
+  const e=j&&j[0]; if(!e) return null;
+  const defs=[];
+  (e.meanings||[]).slice(0,2).forEach(mn=>{ const d=mn.definitions&&mn.definitions[0]; if(d) defs.push('('+(mn.partOfSpeech||'')+') '+d.definition); });
+  if(!defs.length) return null;
+  return '🌐 كلمة «'+word+'»'+(e.phonetic?' بتنلفظ '+e.phonetic:'')+'، معناها بالإنجليزي: '+defs.join('؛ ')+' (من قاموس أونلاين، لأنها لسا مو بقاموسي الأوفلاين).';
+}
+async function onlineNews(){
+  const j=await fetchJson('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent('https://feeds.bbci.co.uk/arabic/rss.xml'),12000);
+  const items=(j&&j.items||[]).slice(0,5);
+  if(!items.length) return null;
+  return '🌐 آخر أخبار BBC عربي:\n'+items.map((it,i)=>(i+1)+'. '+it.title).join('\n');
+}
+async function onlineDollar(){
+  const j=await fetchJson('https://open.er-api.com/v6/latest/USD');
+  const syp=j&&j.rates&&j.rates.SYP;
+  if(!syp) return null;
+  return '🌐 سعر الدولار الرسمي تقريباً: '+Math.round(syp).toLocaleString('en-US')+' ليرة سورية للدولار الواحد (مصدر أونلاين، وسعر السوق ممكن يختلف).';
+}
+async function onlineReply(text){
+  if(!isOnline()) return null;
+  const t=text.trim();
+  if(/(شو الاخبار|شو الأخبار|آخر الاخبار|آخر الأخبار|المستجدات|شو صار بالعالم|اخبار اليوم|أخبار اليوم)/.test(t)){
+    if(!navigator.onLine) return '🌐 وضع الأونلاين شغّال بس ما في نت عندك هلق، ما قدرت جيب الأخبار. جرّب بس يرجع النت.';
+    try{ const r=await onlineNews(); if(r) return r; }catch(e){}
+    return '🌐 النت ما رد عليي هلق، ما قدرت جيب الأخبار. جرّب بعد شوي.';
+  }
+  if(/(قديش الدولار|سعر الدولار|الدولار اليوم|قدي الدولار|كم الدولار)/.test(t)){
+    if(!navigator.onLine) return '🌐 وضع الأونلاين شغّال بس ما في نت عندك هلق، ما قدرت جيب سعر الدولار.';
+    try{ const r=await onlineDollar(); if(r) return r; }catch(e){}
+    return '🌐 النت ما رد عليي هلق، ما قدرت جيب سعر الدولار. جرّب بعد شوي.';
+  }
+  // بحث عام: بس أسئلة معرفة/ترجمة يلي ما جاوب عليها الأوفلاين
+  const about=/(احكيلي عن|حكيلي عن|شو بتعرف عن|خبرني عن|سولفلي عن|مين|شو هي|شو هو|شو يعني|وين|عرفني على|عرّفني على|دوّر|دورلي|ابحث)/.test(t);
+  const engWord=/[a-zA-Z]{3,}/.test(t);
+  if(!about && !engWord) return null;
+  if(!navigator.onLine) return null; // بيكمل أوفلاين وبيقول ما بيعرف
+  try{
+    if(engWord && /(ترجم|شو يعني|شو معناها|معنى)/.test(t)){ const d=await onlineDict(t); if(d) return d; }
+    const w=await onlineWiki(t); if(w) return w;
+    if(engWord){ const d=await onlineDict(t); if(d) return d; }
+  }catch(e){ return null; }
+  return null;
+}
+/* استرجاع يلي تعلمو أونلاين */
+(function(){ try{ (M.learned||[]).forEach(k=>{ if(k&&k.t&&!KNOWLEDGE.some(x=>x.t===k.t)) KNOWLEDGE.push({t:k.t,c:'تعلمها أونلاين',x:k.x}); }); }catch(e){} })();
+
 /* ─────────── التدفّق ─────────── */
 let busy=false, busySince=0;
 /* حارس: إذا علق «عم يفكّر» لأي سبب، بيحرّرو لحالو بدل ما يصير أطرش للأبد */
@@ -2494,6 +2598,8 @@ async function processIncoming(text, shown){
   const reply=(r,md)=>{ if(r){ replied=true; him(r,md); } };
   try{
     if(/^(اسكت|بس خلص)/.test(text)){ hush(); bubble('تمام، سكتت 🤐 بس أنا هون إذا احتجتني.','him'); log('him','تمام، سكتت.'); replied=true; return; }
+    if(/^(فعّل الاونلاين|فعل الاونلاين|شغّل الاونلاين|شغل الاونلاين|اونلاين|أونلاين)$/.test(text.trim())){ setOnline(true,true); reply('🌐 تمام، فعّلت الأونلاين. هلق إذا سألتني شي ما بعرفو بدوّر عالنت وبجاوبك، واسألني «شو الأخبار» أو «قديش الدولار».'); return; }
+    if(/^(فعّل الاوفلاين|فعل الاوفلاين|شغّل الاوفلاين|شغل الاوفلاين|اوفلاين|أوفلاين|طفي الاونلاين|اطفي الاونلاين)$/.test(text.trim())){ setOnline(false,true); reply('📴 تمام، رجعنا أوفلاين. بجاوبك من ذاكرتي بس، بدون نت.'); return; }
     const agm=agentModeReply(text); if(agm){ reply(agm); return; }
     const agk=agentReply(text); if(agk){ reply(agk); return; }
     const bk=bookReply(text); if(bk){ reply(bk); return; }
@@ -2503,6 +2609,7 @@ async function processIncoming(text, shown){
     const cr=codeReply(text); if(cr){ reply(cr); return; }
     const tr=translateReply(text); if(tr){ reply(tr); return; }
     const kn=knowledgeReply(text); if(kn){ reply(kn); return; }
+    if(isOnline() && /(شو الاخبار|شو الأخبار|آخر الاخبار|آخر الأخبار|المستجدات|اخبار اليوم|أخبار اليوم|قديش الدولار|سعر الدولار|الدولار اليوم)/.test(text)){ busy=true; setMood('think'); const on=await onlineReply(text); busy=false; if(on){ reply(on); return; } }
     const dc=dayCommand(text); if(dc){ reply(dc); return; }
     const aw=awaitingPersonal(text); if(aw){ reply(aw); return; }
     const pq=personalQuery(text); if(pq){ reply(pq); return; }
@@ -2513,6 +2620,9 @@ async function processIncoming(text, shown){
         const r=await cloudReply(text);
         if(r && r.text) reply(r.text,r.mood);
       }catch(err){ /* العقل الكبير وقع؟ منكمّل محلياً فوراً، بلا سكوت */ }
+    }
+    if(!replied && isOnline()){
+      try{ const on=await onlineReply(text); if(on) reply(on); }catch(e){}
     }
     if(!replied){
       await new Promise(r=>setTimeout(r,300+Math.random()*300));
@@ -2534,7 +2644,7 @@ async function processIncoming(text, shown){
   }
 }
 
-window.__ARIS_TEST__={localReply,smartReply,localFallback,capturePersonal,personalQuery,awaitingPersonal,parseBirthday,storedBirthday,bookReply,BOOKS,M,CONV,KNOWLEDGE,DICT,knowledgeReply,translateReply,engQuizReply,novelReply,codeReply,genQuizReply,agentReply,agentModeReply,CODE_LESSONS,GEN_QUIZ,getTranslateMode:()=>translateMode,setTranslateMode};
+window.__ARIS_TEST__={localReply,smartReply,localFallback,capturePersonal,personalQuery,awaitingPersonal,parseBirthday,storedBirthday,bookReply,BOOKS,M,CONV,KNOWLEDGE,DICT,knowledgeReply,translateReply,engQuizReply,novelReply,codeReply,genQuizReply,agentReply,agentModeReply,CODE_LESSONS,GEN_QUIZ,getTranslateMode:()=>translateMode,setTranslateMode,isOnline,setOnline,onlineReply,onlineWiki,onlineDict,onlineNews,onlineDollar,topicFromQuestion};
 /* ─────────── عرض الذاكرة ─────────── */
 function renderMem(){
   $('#nFacts').textContent=AR(M.facts.length);
@@ -2976,6 +3086,7 @@ if('serviceWorker' in navigator){
     });
   }).catch(()=>{});
 }
+(function(){ const bo=$('#bOnline'); if(bo) bo.addEventListener('click',()=>{ setOnline(!isOnline()); him(isOnline()?'🌐 فعّلت الأونلاين. إذا سألتني شي ما بعرفو بدوّر عالنت وبجاوبك، واسألني «شو الأخبار» أو «قديش الدولار».':'📴 رجعنا أوفلاين، بجاوبك من ذاكرتي بس.'); }); renderOnline(); })();
 (function(){ const v=$('#verLine'); if(v) v.textContent='نسخة آريس '+ARIS_VERSION; })();
 
 /* ─────────── الإقلاع ─────────── */
