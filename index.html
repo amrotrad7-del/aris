@@ -569,104 +569,44 @@ details.adv[open] summary::before{content:"▾ "}
 .core{box-shadow:0 0 22px rgba(var(--mood-glow),.9),0 0 52px rgba(var(--mood-glow),.45)}
 .shadow{background:radial-gradient(ellipse at center,rgba(0,0,0,.5),transparent 70%)}
 .bay{background:radial-gradient(120% 80% at 50% -20%,color-mix(in srgb,var(--mood) 13%,transparent) 0%,transparent 58%),linear-gradient(180deg,#101827 0%,var(--ink) 80%)}
+
+/* ── تصميم هادي نضيف: بدون روبوت، ألوان مريحة للعين ── */
+:root{--ink:#f4f6f8;--bay:#eef2f5;--panel:#ffffff;--panel-2:#f7f9fb;--line:#dde4ea;--txt:#1f2a33;--txt-dim:#5b6b78;--txt-faint:#8a99a6;--mood:#0f766e;--mood-soft:#14b8a6;--mood-glow:15,118,110}
+body{background:var(--ink);color:var(--txt)}
+.shell{display:flex;flex-direction:column;height:100dvh;max-width:820px;margin-inline:auto;background:var(--panel);box-shadow:0 0 40px rgba(30,50,70,.08)}
+.apphead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+.apphead h1{font-size:26px;line-height:1.1;color:var(--txt)}
+.apphead-sub{font-size:13px;color:var(--txt-dim);margin-top:2px}
+.apphead .dlbtn{background:var(--panel-2);color:var(--txt);border:1px solid var(--line);padding:9px 14px;font-size:13px;box-shadow:none}
+.hearline{text-align:center;font-size:13px;color:var(--mood);min-height:0;padding:0}
+.hearline[data-on="1"]{padding:8px 12px;background:color-mix(in srgb,var(--mood) 8%,#fff)}
+.console{flex:1;min-height:0;background:var(--panel)}
+.tabs{background:var(--panel);border-bottom:1px solid var(--line);padding:8px 12px 0;gap:6px}
+.tab{color:var(--txt-dim);border-radius:12px 12px 0 0;padding:10px 4px;font-size:13px}
+.tab[aria-selected="true"]{color:var(--mood);border-bottom:3px solid var(--mood);background:var(--panel-2)}
+.stream{padding:18px 16px;gap:12px;background:var(--ink)}
+.turn{box-shadow:none;border:1px solid var(--line)}
+.turn.him{background:#fff;color:var(--txt)}
+.turn.me{background:var(--mood);color:#fff;border-color:var(--mood)}
+.composer{padding:12px 14px;background:#fff;border-top:1px solid var(--line)}
+.composer textarea{background:var(--panel-2);color:var(--txt);border:1px solid var(--line);border-radius:16px;padding:12px 14px;font-size:15px}
+.btn.key{background:var(--mood);color:#fff;border:none}
+.card{background:#fff;border:1px solid var(--line);box-shadow:none}
+.form{background:var(--panel)}
+input,select,textarea{background:var(--panel-2);color:var(--txt);border:1px solid var(--line)}
+.bay,.scene,.fit,.rig,.floor,.bayhead,.baytools{display:none!important}
 </style>
 
 <div class="shell">
 
-  <!-- ═══════════════ حجرة الآلة ═══════════════ -->
-  <section class="bay" id="bay">
-    <div class="floor" aria-hidden="true"></div>
-
-    <div class="bayhead">
-      <div class="nameplate">
-        <h1>آريس</h1>
-        <div class="sub">ARIS · وحدة رفيقة</div>
-      </div>
-      <div class="moodchip" id="moodChip"><span class="dot"></span><span id="moodName">رايق</span></div>
+  <header class="apphead">
+    <div class="apphead-main">
+      <h1>آريس</h1>
+      <div class="apphead-sub">رفيقك · <span id="moodName">رايق</span></div>
     </div>
-
-    <div class="scene" id="scene" aria-label="آريس">
-     <div class="fit" id="fit">
-      <div class="rig" id="rig">
-
-        <!-- الرأس -->
-        <div class="part head" id="head">
-          <div class="antenna">
-            <div class="ring"></div><div class="ring"></div><div class="ring"></div>
-            <div class="bulb"></div>
-          </div>
-          <div class="f hf h-back metal"></div>
-          <div class="f hf h-left metal-dark"></div>
-          <div class="f hf h-right metal-dark"></div>
-          <div class="f hf h-top metal"></div>
-          <div class="f hf h-bot metal-dark"></div>
-          <div class="ear l"><div class="p metal-dark"></div><div class="led"></div></div>
-          <div class="ear r"><div class="p metal-dark"></div><div class="led"></div></div>
-          <div class="f hf h-front metal">
-            <div class="visor" id="visor">
-              <div class="brows">
-                <div class="brow l" id="browL"></div>
-                <div class="brow r" id="browR"></div>
-              </div>
-              <div class="eyes">
-                <div class="eye l" id="eyeL"><div class="pupil"></div></div>
-                <div class="eye r" id="eyeR"><div class="pupil"></div></div>
-              </div>
-              <div class="tear l"></div><div class="tear r"></div>
-              <div class="mouth">
-                <svg viewBox="0 0 96 44" aria-hidden="true"><path id="mouthPath" d=""></path></svg>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- الرقبة -->
-        <div class="part neck">
-          <div class="p metal-dark" style="transform:translateZ(14px)"></div>
-          <div class="p metal-dark" style="transform:rotateY(90deg) translateZ(17px);width:28px"></div>
-          <div class="p metal-dark" style="transform:rotateY(-90deg) translateZ(17px);width:28px"></div>
-        </div>
-
-        <!-- الجذع -->
-        <div class="part torso" id="torso">
-          <div class="f t-back metal"></div>
-          <div class="f t-left metal-dark"></div>
-          <div class="f t-right metal-dark"></div>
-          <div class="f t-top metal"></div>
-          <div class="f t-front metal-dark">
-            <div class="corering"></div>
-            <div class="core" id="core"></div>
-            <div class="vents"><i></i><i></i><i></i></div>
-          </div>
-        </div>
-
-        <!-- الأذرع -->
-        <div class="part arm l" id="armL">
-          <div class="shoulder metal"></div>
-          <div class="p metal-dark" style="transform:translateZ(11px)"></div>
-          <div class="p metal-dark" style="transform:rotateY(90deg) translateZ(13px);width:22px"></div>
-          <div class="p metal-dark" style="transform:rotateY(-90deg) translateZ(13px);width:22px"></div>
-          <div class="hand metal"></div>
-        </div>
-        <div class="part arm r" id="armR">
-          <div class="shoulder metal"></div>
-          <div class="p metal-dark" style="transform:translateZ(11px)"></div>
-          <div class="p metal-dark" style="transform:rotateY(90deg) translateZ(13px);width:22px"></div>
-          <div class="p metal-dark" style="transform:rotateY(-90deg) translateZ(13px);width:22px"></div>
-          <div class="hand metal"></div>
-        </div>
-
-      </div>
-      <div class="shadow" id="shadow" aria-hidden="true"></div>
-     </div>
-    </div>
-
-    <div class="hearline" id="modeLine" data-on="0"></div>
-
-    <div class="baytools">
-      <button class="btn key dlbtn" id="bDownload" title="نزّل آريس كتطبيق على تلفونك">📲 حمّل آريس على تلفونك</button>
-    </div>
-  </section>
+    <button class="btn dlbtn" id="bDownload" title="نزّل آريس كتطبيق على تلفونك">📲 حمّل التطبيق</button>
+  </header>
+  <div class="hearline" id="modeLine" data-on="0"></div>
 
   <!-- ═══════════════ الكونسول ═══════════════ -->
   <section class="console">
@@ -900,7 +840,7 @@ details.adv[open] summary::before{content:"▾ "}
    ٤) ادفع الملفات التلاتة سوا على الغيت هاب
    هيك بيوصلو إشعار «وصل تحديث جديد» جوّا التطبيق لحالو.
    ════════════════════════════════════════════════════════════ */
-const ARIS_VERSION='2026.12.20-10';
+const ARIS_VERSION='2026.12.20-11';
 /* ════════════════════════════════════════════════════════════
    آريس — رفيق بمشاعر وذاكرة دائمة
    ════════════════════════════════════════════════════════════ */
@@ -1524,31 +1464,12 @@ function setMood(k, ms){
   if(!M.cfg.mood && k!=='calm' && k!=='think') k='calm';
   mood=k; moodUntil = ms? now()+ms : 0;
   const m=MOODS[k];
-  const root=document.documentElement;
-  root.style.setProperty('--mood', m.c);
-  root.style.setProperty('--mood-soft', mix(m.c, '#ffffff', .42));
-  root.style.setProperty('--mood-glow', hex2rgb(m.c).join(','));
-  $('#moodName').textContent = m.ar;
-  const bay=$('#bay');
-  bay.className = 'bay m-'+k + (crying?' crying':'');
-  // العيون والحواجب
-  const eyeH = Math.round(26*m.eye);
-  $('#eyeL').style.height = $('#eyeR').style.height = eyeH+'px';
-  const arc = (k==='happy'||k==='laugh'||k==='content'||k==='love');
-  const br = arc ? '26px 26px 6px 6px' : '50%';
-  $('#eyeL').style.borderRadius = $('#eyeR').style.borderRadius = br;
-  $('#browL').style.opacity = $('#browR').style.opacity = m.browOn;
-  $('#browL').style.transform = `rotate(${m.brow}deg) translateY(${m.brow>0?4:0}px)`;
-  $('#browR').style.transform = `rotate(${-m.brow}deg) translateY(${m.brow>0?4:0}px)`;
-  $('#armL').style.transform = `rotateZ(${m.arm}deg)`;
-  $('#armR').style.transform = `rotateZ(${-m.arm}deg)`;
-  $('#visor').style.boxShadow =
-    `inset 0 2px 5px rgba(0,0,0,.9), inset 0 0 0 1.5px ${mix(m.c,'#1A2536',.7)}, 0 0 ${26*m.glow}px rgba(${hex2rgb(m.c).join(',')},${.2*m.glow})`;
-  targetCurve = m.curve; baseOpen = m.open;
-  crying = (k==='cry');
-  bay.classList.toggle('crying', crying);
-  if(typeof paintNow==='function') paintNow();
+  document.documentElement.style.setProperty('--mood', m.c);
+  const mn=$('#moodName'); if(mn) mn.textContent=m.ar;
+  crying=(k==='cry');
+  if(moodUntil) setTimeout(()=>{ if(moodUntil && now()>=moodUntil){ moodUntil=0; setMood(baseMood); } }, ms+50);
 }
+
 function mix(a,b,t){
   const A=hex2rgb(a),B=hex2rgb(b);
   return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('');
@@ -1568,77 +1489,6 @@ function mouthD(curve, open){
   const low = dip + open*22;
   return `M6 ${y} Q48 ${y+dip} 90 ${y} Q48 ${y+low} 6 ${y} Z`;
 }
-function paintNow(){ // رسم فوري بدون انتظار الإطار (مهم لو الصفحة انفتحت مخفية)
-  curCurve = targetCurve;
-  $('#mouthPath').setAttribute('d', mouthD(curCurve, clamp(baseOpen,0,1)));
-  $('#head').style.transform = `rotateY(${hy}deg) rotateX(${hx}deg) rotateZ(${hz}deg)`;
-}
-function frame(t){
-  // نعومة
-  curCurve += (targetCurve-curCurve)*0.16;
-  const op = baseOpen + speakOpen;
-  $('#mouthPath').setAttribute('d', mouthD(curCurve, clamp(op,0,1)));
-
-  hy += (thy-hy)*0.08; hx += (thx-hx)*0.08; hz += (thz-hz)*0.08;
-  const sway = reduce?0:Math.sin(t/1400)*2.2;
-  $('#head').style.transform = `rotateY(${hy+sway}deg) rotateX(${hx}deg) rotateZ(${hz}deg)`;
-  $('#torso').style.transform = `rotateY(${(hy+sway)*0.35}deg)`;
-  $('#shadow').style.transform = `scale(${1 - Math.abs(Math.sin(t/2500))*0.06})`;
-
-  const pl=$('#eyeL').firstElementChild, pr=$('#eyeR').firstElementChild;
-  const pt=`translate(${pupX*4}px,${pupY*3}px)`;
-  pl.style.transform=pt; pr.style.transform=pt;
-
-  if(moodUntil && now()>moodUntil){ moodUntil=0; setMood(baseMood); }
-  requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
-
-/* رمشة */
-setInterval(()=>{
-  if(crying||mood==='laugh') return;
-  const e1=$('#eyeL'), e2=$('#eyeR');
-  const h=e1.style.height;
-  e1.style.height=e2.style.height='2px';
-  setTimeout(()=>{ e1.style.height=e2.style.height=h; }, 110);
-}, 3800+Math.random()*2600);
-
-/* تحجيم الروبوت ليناسب الشاشة */
-function fitRobot(){
-  const s=$('#scene').getBoundingClientRect();
-  if(!s.width||!s.height) return;
-  const k=Math.min(s.width/340, s.height/483);
-  $('#fit').style.setProperty('--fit', Math.max(0.35, Math.min(1.25, k)).toFixed(3));
-}
-if(window.ResizeObserver) new ResizeObserver(fitRobot).observe($('#scene'));
-addEventListener('resize', fitRobot);
-addEventListener('orientationchange', ()=>setTimeout(fitRobot,220));
-document.addEventListener('visibilitychange', fitRobot);
-// حارس احتياطي: بعض المتصفحات ما بتبلّغ عن تغيّر القياس وقت شريط المتصفح بيظهر ويختفي
-let lastBox='';
-setInterval(()=>{
-  const r=$('#scene').getBoundingClientRect();
-  const k=Math.round(r.width)+'x'+Math.round(r.height);
-  if(k!==lastBox){ lastBox=k; fitRobot(); }
-}, 500);
-fitRobot();
-
-/* تتبّع المؤشر */
-$('#bay').addEventListener('pointermove', e=>{
-  const r=$('#bay').getBoundingClientRect();
-  const nx=((e.clientX-r.left)/r.width-0.5)*2, ny=((e.clientY-r.top)/r.height-0.5)*2;
-  thy = clamp(-nx*26,-30,30); thx = clamp(ny*15,-16,16);
-  pupX = clamp(-nx,-1,1); pupY = clamp(ny,-1,1);
-});
-$('#bay').addEventListener('pointerleave', ()=>{ thy=0; thx=0; pupX=0; pupY=0; });
-
-/* تنهيدة عشوائية بالسكون */
-setInterval(()=>{
-  if(busy||speaking) return;
-  if(Math.random()<0.3){ thy=(Math.random()-.5)*34; thx=(Math.random()-.5)*12;
-    setTimeout(()=>{thy=0;thx=0;},2200); }
-}, 9000);
-
 /* ─────────── تعلّم الأسلوب ─────────── */
 const DIALECT=['شو','كيفك','هلق','منيح','كتير','بدي','لك','يعني','خلص','عنجد','والله','ولو','شوي','هيك','مشان','عم','بس','كمان','تمام','ماشي'];
 function learn(text){
@@ -1916,7 +1766,6 @@ async function selfCheck(spoken){
   }
   if(busy){ busy=false; fixed.push('حرّرت التفكير اللي كان عالق'); }
   fitRobot();
-  if(!$('#mouthPath').getAttribute('d')){ paintNow(); fixed.push('عدت رسمت وجهي'); }
   try{ memSave(); }catch(e){ found.push('ذاكرتي ما عم تنحفظ'); stuck.push('التخزين ممتلئ — امسح شي من المتصفح'); }
   if('serviceWorker' in navigator){
     try{ const rs=await navigator.serviceWorker.getRegistrations(); rs.forEach(x=>x.update()); }catch(e){}
